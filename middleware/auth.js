@@ -5,7 +5,7 @@ require("dotenv").config();
 const JWT_SECRET = process.env.JWT_SECRET || "SAS_SUBCON";
 
 const sendAuthFailure = (req, res, statusCode, message) => {
-  if (req.accepts("html") && req.path === "/portal" && req.baseUrl === "/mobilization") {
+  if (statusCode < 500 && req.accepts("html") && req.path === "/portal" && req.baseUrl === "/mobilization") {
     res.clearCookie("token");
     res.clearCookie("role");
     return res.redirect("/user/login-page");
@@ -57,7 +57,12 @@ const authMiddleware = async (req, res, next) => {
     req.tokenInfo = existingToken;
     next();
   } catch (err) {
-    return sendAuthFailure(req, res, 401, "This page is not available. Please log in again.");
+    if (["JsonWebTokenError", "TokenExpiredError", "NotBeforeError"].includes(err.name)) {
+      return sendAuthFailure(req, res, 401, "This page is not available. Please log in again.");
+    }
+
+    console.error("Session verification unavailable:", err.name || "UnknownError");
+    return sendAuthFailure(req, res, 503, "Unable to verify your session right now. Please try again.");
   }
 };
 

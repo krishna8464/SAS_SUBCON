@@ -20,6 +20,9 @@ const http = require("http");
 const { initSocketIO } = require("./utils/socket_service");
 
 const app = express();
+if (process.env.NODE_ENV === "production") {
+    app.set("trust proxy", 1);
+}
 const PORT = Number(process.env.PORT) || 9002;
 const server = http.createServer(app);
 const io = initSocketIO(server);

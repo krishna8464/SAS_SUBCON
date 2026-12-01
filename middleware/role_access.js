@@ -4,6 +4,7 @@ const roleAccess = {
   '/supplier/manage-suppliers': ['HO', 'ERP_TEAM', 'DEVELOPER'],
   '/designation/manage-designations': ['HO', 'ERP_TEAM', 'DEVELOPER', 'SITE_MANAGER'],
   '/mobilization/portal': ['SUPPLIER', 'DEVELOPER'],
+  '/admin-review/report': ['HO', 'ERP_TEAM', 'DEVELOPER', 'GM'],
   '/user/medic-dashboard': ['SITE_MEDIC', 'HO', 'ERP_TEAM', 'DEVELOPER', 'SITE_HSE'],
   '/user/hse-dashboard': ['SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER']
 };

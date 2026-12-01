@@ -1,4 +1,4 @@
-const STATIC_CACHE = "sas-subcon-static-v1";
+const STATIC_CACHE = "sas-subcon-static-v2";
 const APP_CACHE_PREFIX = "sas-subcon-";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [

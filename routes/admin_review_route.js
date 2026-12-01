@@ -1,4 +1,5 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const MobilizationRequest = require("../models/mobilization_request");
 const { 
     getPendingMedicRequests,
@@ -17,6 +18,158 @@ const { authMiddleware } = require("../middleware/auth");
 const { authorizeRoles } = require("../middleware/role_access");
 
 const AdminReviewRoute = express.Router();
+const REPORT_VIEW_ROLES = ['HO', 'ERP_TEAM', 'DEVELOPER', 'GM'];
+const REPORT_EXPORT_STATUSES = [
+    'Under Review',
+    'Pending HO Approval',
+    'Pending Site Admin',
+    'Approved',
+    'Rejected',
+    'Cancelled',
+    'Resubmit Required'
+];
+const REPORT_EXPORT_FIELDS = [
+    { key: 'employee_name', label: 'Employee Name', value: request => request.employee_name },
+    { key: 'civil_id', label: 'Civil ID', value: request => request.civil_id },
+    { key: 'nationality', label: 'Nationality', value: request => request.nationality },
+    { key: 'dob', label: 'Date of Birth', value: request => request.dob ? new Date(request.dob).toLocaleDateString('en-GB') : '' },
+    { key: 'mobile', label: 'Mobile', value: request => request.mobile_number },
+    { key: 'civil_expire', label: 'Civil ID Expiry', value: request => request.civil_expire ? new Date(request.civil_expire).toLocaleDateString('en-GB') : '' },
+    { key: 'designation', label: 'Designation', value: request => request.designation_id && request.designation_id.title },
+    { key: 'risk_level', label: 'Risk Level', value: request => request.designation_id && request.designation_id.risk_level },
+    { key: 'target_site', label: 'Target Site', value: request => request.target_site_id && request.target_site_id.site_name },
+    { key: 'site_code', label: 'Site Code', value: request => request.target_site_id && request.target_site_id.site_code },
+    { key: 'site_location', label: 'Site Location', value: request => request.target_site_id && request.target_site_id.location },
+    { key: 'supplier', label: 'Supplier', value: request => request.sub_company_id && request.sub_company_id.supplier_name },
+    { key: 'supplier_email', label: 'Supplier Email', value: request => request.sub_company_id && request.sub_company_id.contact_email },
+    { key: 'sponsor_company', label: 'Sponsor Company', value: request => request.sponsor_company },
+    { key: 'accommodation_type', label: 'Accommodation Type', value: request => request.accommodation_type },
+    { key: 'room_number', label: 'Room Number', value: request => request.room_number },
+    { key: 'urgency', label: 'Urgency', value: request => request.urgency },
+    { key: 'subcon_id', label: 'Subcon ID', value: request => request.subcon_id },
+    { key: 'status', label: 'Overall Status', value: request => request.status },
+    { key: 'medical_status', label: 'Medical Status', value: request => request.medical_status },
+    { key: 'hse_status', label: 'HSE Status', value: request => request.hse_status },
+    { key: 'wqt_status', label: 'WQT Status', value: request => request.wqt_status },
+    { key: 'medical_comment', label: 'Medical Comment', value: request => request.medical_comment },
+    { key: 'hse_comment', label: 'HSE Comment', value: request => request.hse_comment },
+    { key: 'joining_date', label: 'Joining Date', value: request => request.joining_date ? new Date(request.joining_date).toLocaleDateString('en-GB') : '' },
+    { key: 'submitted_at', label: 'Submitted At', value: request => request.createdAt ? new Date(request.createdAt).toLocaleString('en-GB') : '' }
+];
+
+function reportInputError(message) {
+    const error = new Error(message);
+    error.statusCode = 400;
+    return error;
+}
+
+function readQueryString(value, label) {
+    if (value === undefined || value === '') return '';
+    if (typeof value !== 'string') throw reportInputError(`${label} must be a single value.`);
+    return value.trim();
+}
+
+function isValidReportDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function parseReportDate(value, label) {
+    const dateValue = readQueryString(value, label);
+    if (!dateValue) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) {
+        throw reportInputError(`${label} must use YYYY-MM-DD format.`);
+    }
+
+    const date = new Date(`${dateValue}T00:00:00.000Z`);
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== dateValue) {
+        throw reportInputError(`${label} is not a valid date.`);
+    }
+    return date;
+}
+
+function buildReportExportOptions(query) {
+    const filter = {};
+    const status = readQueryString(query.status, 'Status');
+    if (status && status !== 'all') {
+        if (!REPORT_EXPORT_STATUSES.includes(status)) throw reportInputError('Choose a valid report status.');
+        filter.status = status;
+    }
+
+    const siteId = readQueryString(query.siteId, 'Site');
+    if (siteId) {
+        if (!mongoose.Types.ObjectId.isValid(siteId)) throw reportInputError('Choose a valid site.');
+        filter.target_site_id = siteId;
+    }
+
+    const supplierId = readQueryString(query.supplierId, 'Supplier');
+    if (supplierId) {
+        if (!mongoose.Types.ObjectId.isValid(supplierId)) throw reportInputError('Choose a valid supplier.');
+        filter.sub_company_id = supplierId;
+    }
+
+    const from = parseReportDate(query.from, 'Start date');
+    const to = parseReportDate(query.to, 'End date');
+    if (from && to && from > to) throw reportInputError('Start date must be on or before end date.');
+    if (from || to) {
+        filter.createdAt = {};
+        if (from) filter.createdAt.$gte = from;
+        if (to) {
+            const exclusiveEnd = new Date(to);
+            exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() + 1);
+            filter.createdAt.$lt = exclusiveEnd;
+        }
+    }
+
+    const requestedFields = query.fields === undefined
+        ? null
+        : (Array.isArray(query.fields) ? query.fields : [query.fields]);
+    const selectionMode = readQueryString(query.selectionMode, 'Selection mode');
+    if (selectionMode === 'custom' && (!requestedFields || requestedFields.length === 0)) {
+        throw reportInputError('Select at least one field to export.');
+    }
+
+    const selectedKeys = requestedFields === null
+        ? REPORT_EXPORT_FIELDS.map(field => field.key)
+        : [...new Set(requestedFields)];
+    if (selectedKeys.some(key => typeof key !== 'string' || !REPORT_EXPORT_FIELDS.some(field => field.key === key))) {
+        throw reportInputError('The export contains an unsupported field.');
+    }
+
+    return {
+        filter,
+        fields: REPORT_EXPORT_FIELDS.filter(field => selectedKeys.includes(field.key))
+    };
+}
+
+function buildReportCsv(requests, fields) {
+    const escapeCsv = value => {
+        if (value === null || value === undefined) return '';
+        const rawValue = String(value);
+        const safeValue = /^[\u0000-\u0020]*[=+\-@]/.test(rawValue) ? `'${rawValue}` : rawValue;
+        const escapedValue = safeValue.replace(/"/g, '""');
+        return /[",\r\n]/.test(escapedValue) ? `"${escapedValue}"` : escapedValue;
+    };
+    const rows = requests.map(request => fields.map(field => escapeCsv(field.value(request))));
+    return '\uFEFF' + [fields.map(field => escapeCsv(field.label)).join(','), ...rows.map(row => row.join(','))].join('\r\n');
+}
+
+function getReportFilters(query) {
+    const safeValue = value => typeof value === 'string' ? value : '';
+    const status = safeValue(query.status);
+    const siteId = safeValue(query.siteId);
+    const supplierId = safeValue(query.supplierId);
+    const from = safeValue(query.from);
+    const to = safeValue(query.to);
+    return {
+        status: REPORT_EXPORT_STATUSES.includes(status) ? status : 'all',
+        siteId: mongoose.Types.ObjectId.isValid(siteId) ? siteId : '',
+        supplierId: mongoose.Types.ObjectId.isValid(supplierId) ? supplierId : '',
+        from: isValidReportDate(from) ? from : '',
+        to: isValidReportDate(to) ? to : ''
+    };
+}
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 1. FRONTEND WORKSPACE PAGE RENDERING VIEW ROUTES
@@ -86,7 +239,7 @@ function buildReportStats(requests) {
     };
 }
 
-AdminReviewRoute.get("/report", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), async (req, res) => {
+AdminReviewRoute.get("/report", authMiddleware, authorizeRoles(...REPORT_VIEW_ROLES), async (req, res) => {
     try {
         const requests = await MobilizationRequest.find({})
             .populate('designation_id', 'title risk_level')
@@ -95,10 +248,27 @@ AdminReviewRoute.get("/report", authMiddleware, authorizeRoles('HO', 'ERP_TEAM',
             .sort({ createdAt: -1 });
 
         const stats = buildReportStats(requests);
+        const reportSites = [...new Map(requests
+            .filter(request => request.target_site_id && request.target_site_id._id)
+            .map(request => {
+                const site = request.target_site_id;
+                return [String(site._id), { id: String(site._id), label: `${site.site_name || 'Unnamed site'}${site.site_code ? ` (${site.site_code})` : ''}` }];
+            })).values()].sort((a, b) => a.label.localeCompare(b.label));
+        const reportSuppliers = [...new Map(requests
+            .filter(request => request.sub_company_id && request.sub_company_id._id)
+            .map(request => {
+                const supplier = request.sub_company_id;
+                return [String(supplier._id), { id: String(supplier._id), label: supplier.supplier_name || 'Unnamed supplier' }];
+            })).values()].sort((a, b) => a.label.localeCompare(b.label));
 
         res.render('admin_report', {
             requests,
             stats,
+            reportSites,
+            reportSuppliers,
+            reportFilters: getReportFilters(req.query),
+            exportStatuses: REPORT_EXPORT_STATUSES,
+            exportFields: REPORT_EXPORT_FIELDS.map(({ key, label }) => ({ key, label })),
             user: {
                 name: req.user.name || 'Admin User',
                 email: req.user.email || 'N/A',
@@ -116,69 +286,26 @@ AdminReviewRoute.get("/report", authMiddleware, authorizeRoles('HO', 'ERP_TEAM',
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 📊 CSV EXPORT: Download all mobilization records as a spreadsheet
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-AdminReviewRoute.get("/report/export-csv", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), async (req, res) => {
+AdminReviewRoute.get("/report/export-csv", authMiddleware, authorizeRoles(...REPORT_VIEW_ROLES), async (req, res) => {
     try {
-        const requests = await MobilizationRequest.find({})
+        const { filter, fields } = buildReportExportOptions(req.query);
+        const requests = await MobilizationRequest.find(filter)
             .populate('designation_id', 'title risk_level')
             .populate('target_site_id', 'site_name site_code location')
             .populate('sub_company_id', 'supplier_name registration_number contact_email')
             .sort({ createdAt: -1 });
 
-        const escapeCSV = (val) => {
-            if (val === null || val === undefined) return '';
-            const str = String(val).replace(/"/g, '""');
-            return str.includes(',') || str.includes('"') || str.includes('\n') ? `"${str}"` : str;
-        };
-
-        const headers = [
-            'Employee Name', 'Civil ID', 'Nationality', 'Date of Birth', 'Mobile',
-            'Civil ID Expiry', 'Designation', 'Risk Level', 'Target Site', 'Site Code',
-            'Site Location', 'Supplier', 'Supplier Email', 'Sponsor Company',
-            'Accommodation Type', 'Room Number', 'Urgency', 'Subcon ID',
-            'Overall Status', 'Medical Status', 'HSE Status', 'WQT Status',
-            'Medical Comment', 'HSE Comment', 'Joining Date', 'Submitted At'
-        ];
-
-        const rows = requests.map(r => [
-            r.employee_name || '',
-            r.civil_id || '',
-            r.nationality || '',
-            r.dob ? new Date(r.dob).toLocaleDateString('en-GB') : '',
-            r.mobile_number || '',
-            r.civil_expire ? new Date(r.civil_expire).toLocaleDateString('en-GB') : '',
-            r.designation_id && r.designation_id.title ? r.designation_id.title : '',
-            r.designation_id && r.designation_id.risk_level ? r.designation_id.risk_level : '',
-            r.target_site_id && r.target_site_id.site_name ? r.target_site_id.site_name : '',
-            r.target_site_id && r.target_site_id.site_code ? r.target_site_id.site_code : '',
-            r.target_site_id && r.target_site_id.location ? r.target_site_id.location : '',
-            r.sub_company_id && r.sub_company_id.supplier_name ? r.sub_company_id.supplier_name : '',
-            r.sub_company_id && r.sub_company_id.contact_email ? r.sub_company_id.contact_email : '',
-            r.sponsor_company || '',
-            r.accommodation_type || '',
-            r.room_number || '',
-            r.urgency || '',
-            r.subcon_id || '',
-            r.status || '',
-            r.medical_status || '',
-            r.hse_status || '',
-            r.wqt_status || '',
-            r.medical_comment || '',
-            r.hse_comment || '',
-            r.joining_date ? new Date(r.joining_date).toLocaleDateString('en-GB') : '',
-            r.createdAt ? new Date(r.createdAt).toLocaleString('en-GB') : ''
-        ].map(escapeCSV));
-
-        const csvLines = [headers.join(','), ...rows.map(row => row.join(','))];
-        const csvContent = csvLines.join('\r\n');
-
         const filename = `SAS_Mobilization_Report_${new Date().toISOString().slice(0, 10)}.csv`;
 
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-        // UTF-8 BOM so Excel opens it correctly
-        res.send('\uFEFF' + csvContent);
+        res.send(buildReportCsv(requests, fields));
     } catch (error) {
-        res.status(500).json({ message: 'CSV export failed', error: error.message });
+        if (error && error.statusCode === 400) {
+            return res.status(400).json({ message: error.message });
+        }
+        console.error('CSV export failed:', error.name || 'UnknownError');
+        return res.status(500).json({ message: 'CSV export failed. Please try again.' });
     }
 });
 
@@ -225,4 +352,10 @@ AdminReviewRoute.put("/site-allocation", authMiddleware, authorizeRoles('SITE_MA
 AdminReviewRoute.post("/blacklist-worker", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), pushToBlacklist);
 
 
-module.exports = { AdminReviewRoute };
+module.exports = {
+    AdminReviewRoute,
+    REPORT_VIEW_ROLES,
+    buildReportExportOptions,
+    buildReportCsv,
+    REPORT_EXPORT_FIELDS
+};

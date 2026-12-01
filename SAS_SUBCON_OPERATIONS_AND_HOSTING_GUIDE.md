@@ -128,6 +128,7 @@ The role entry dashboard.
 - SITE_MEDIC/SITE_HSE -> medic/HSE desk.
 - SITE_MANAGER -> site management page.
 - HO/ERP_TEAM/DEVELOPER -> operations dashboard.
+- GM -> read-only administrative report and filtered exports.
 
 ### `/mobilization/portal`
 Supplier mobilization portal.
@@ -155,12 +156,13 @@ Maintains worker classifications such as Welder, Scaffolder, or Pipefitter and r
 ### `/user/manage-users`
 Identity and access management page.
 - HO/ERP_TEAM/DEVELOPER can provision users.
+- HO/ERP_TEAM/DEVELOPER can provision GM accounts with report-only access.
 - Developers may edit user passwords/profile fields.
 - Password changes invalidate active sessions.
 - Accounts can be activated/suspended.
 
 ### `/admin-review/report`
-The administrative report and aggregate status overview.
+The administrative report and aggregate status overview. Its request ledger is paginated, and its CSV export can be filtered by status, site, supplier, and submission date with user-selected columns.
 
 ### `/admin-review/medic-deck` and `/admin-review/hse-deck`
 Role-specific compliance review desks.
@@ -179,6 +181,9 @@ Server error/authentication failure view. It contains a safe return/login path a
 | SITE_MEDIC | Review desk | No | Medic | Limited | No | No | No |
 | SITE_HSE | Review desk | No | HSE/WQT | Limited | No | Limited | No |
 | SITE_MANAGER | Site pages | No | No | No | No | Site only | No |
+| GM | No | No | No | No | No | No | No |
+
+GM (General Manager) accounts can view the administrative report and export filtered records only. They do not receive approval, master-data, or user-management permissions.
 
 ## 5. Workforce Mobilization Workflow
 
@@ -350,7 +355,7 @@ This is not the same as deleting the mobilization record or employee profile. It
 |---|---|---|
 | GET | `/admin-review/medic-deck` | Clinical/HSE/management view |
 | GET | `/admin-review/hse-deck` | HSE/management view |
-| GET | `/admin-review/report` | HO, ERP_TEAM, DEVELOPER |
+| GET | `/admin-review/report` | HO, ERP_TEAM, DEVELOPER, GM (read-only) |
 | GET | `/admin-review/medic/pending` | Medic and authorized review roles |
 | GET | `/admin-review/hse/pending` | HSE and authorized review roles |
 | GET | `/admin-review/ho/queue` | HO, ERP_TEAM, DEVELOPER |

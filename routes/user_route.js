@@ -28,6 +28,7 @@ Userroute.get("/dashboard-view", authMiddleware, async (req, res) => {
     if (role === 'SITE_MEDIC') return res.redirect('/admin-review/medic-deck');
     if (role === 'SITE_HSE') return res.redirect('/admin-review/hse-deck');
     if (role === 'SITE_MANAGER') return res.redirect('/site/manage-sites');
+    if (role === 'GM') return res.redirect('/admin-review/report');
     if (['HO', 'ERP_TEAM', 'DEVELOPER'].includes(role)) {
         const currentUser = await User.findById(req.user.id)
             .populate('site_id', 'site_name site_code location')
@@ -66,14 +67,14 @@ const { loginRateLimiter } = require("../middleware/rate_limiter");
 
 // 2. BACKEND REST DATA API TRANSACTION PIPELINE ENDPOINTS
 Userroute.get("/", welcometouser);
-Userroute.post("/register", createUser);
+Userroute.post("/register", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), createUser);
 Userroute.post("/login", loginRateLimiter, loginUser);
-Userroute.put("/update", updateSupplierId);
+Userroute.put("/update", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), updateSupplierId);
 Userroute.post("/logout", authMiddleware, logoutUser);
 
 // New management route pipeline intersections mapping hooks
-Userroute.get("/all", authMiddleware, getAllUserProfiles);                     // GET -> /user/all
-Userroute.put("/toggle-status/:id", authMiddleware, toggleUserAccountStatus);  // PUT -> /user/toggle-status/:id
+Userroute.get("/all", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), getAllUserProfiles);                     // GET -> /user/all
+Userroute.put("/toggle-status/:id", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), toggleUserAccountStatus);  // PUT -> /user/toggle-status/:id
 
 Userroute.put("/update-profile/:id", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), updateUserProfile);
 

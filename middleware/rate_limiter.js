@@ -3,13 +3,14 @@ const rateLimit = require("express-rate-limit");
 // 1. STRICT LOGIN LIMITER: Mitigate brute force credential guessing
 const loginRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: process.env.NODE_ENV === "test" ? 1000 : 10, // 10 attempts per IP
+    max: process.env.NODE_ENV === "test" ? 1000 : 10, // 10 failed attempts per IP
+    skipSuccessfulRequests: true,
     standardHeaders: true,
     legacyHeaders: false,
     statusCode: 429,
     message: { 
         status: 429,
-        message: "Too many login attempts from this IP address. Please try again after 15 minutes." 
+        message: "Too many unsuccessful login attempts from this IP address. Please try again after 15 minutes."
     }
 });
 

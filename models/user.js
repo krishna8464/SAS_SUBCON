@@ -21,7 +21,7 @@ const UserSchema = new mongoose.Schema({
     role: {
         type: String,
         required: true,
-        enum: ['HO', 'SITE_HSE', 'SITE_MEDIC', 'SITE_MANAGER', 'SUPPLIER', 'ERP_TEAM', 'DEVELOPER']
+        enum: ['HO', 'SITE_HSE', 'SITE_MEDIC', 'SITE_MANAGER', 'SUPPLIER', 'ERP_TEAM', 'DEVELOPER', 'GM']
     },
     site_id: {
         type: mongoose.Schema.Types.ObjectId,

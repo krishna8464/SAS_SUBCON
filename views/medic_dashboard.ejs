@@ -22,7 +22,7 @@
 
     <!-- 🌟 SPLIT-SCREEN REVIEW DRAWER (Embeds document PDF beside worker details) -->
     <div id="splitReviewDrawer" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6 transition-all duration-200">
-        <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-[96vw] xl:max-w-7xl h-[94vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-[96vw] xl:max-w-7xl h-[94vh] h-[94dvh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             
             <!-- DRAWER TOP HEADER -->
             <div class="bg-slate-950 border-b border-slate-800/80 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shrink-0">
@@ -63,7 +63,7 @@
             </div>
 
             <!-- DRAWER SPLIT BODY -->
-            <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+            <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden overscroll-contain">
                 
                 <!-- LEFT SIDE: EMBEDDED PDF VIEWER (58% width on desktop) -->
                 <div class="flex-1 min-h-[300px] lg:min-h-0 bg-slate-950 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/80 relative">

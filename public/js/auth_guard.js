@@ -15,7 +15,8 @@
     '/user/medic-dashboard': ['SITE_MEDIC', 'HO', 'ERP_TEAM', 'DEVELOPER'],
     '/user/hse-dashboard': ['SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER'],
     '/admin-review/medic-deck': ['SITE_MEDIC', 'HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/admin-review/hse-deck': ['SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER']
+    '/admin-review/hse-deck': ['SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER'],
+    '/admin-review/report': ['HO', 'ERP_TEAM', 'DEVELOPER', 'GM']
   };
 
   const redirectByRole = () => {
@@ -27,7 +28,7 @@
   };
 
   const injectDashboardButton = () => {
-    if (!['/user/dashboard-view', '/user/login-page'].includes(currentPath)) {
+    if (role !== 'GM' && !['/user/dashboard-view', '/user/login-page'].includes(currentPath)) {
       const existing = document.querySelector('[data-sas-dashboard-link]');
       if (!existing) {
         const button = document.createElement('a');

@@ -35,7 +35,7 @@ const createUser = async (req, res) => {
         let cleanSiteId = (site_id === "" || !site_id) ? null : new mongoose.Types.ObjectId(site_id.trim());
         let cleanSupplierId = (supplier_id === "" || !supplier_id) ? null : new mongoose.Types.ObjectId(supplier_id.trim());
 
-        if (['HO', 'ERP_TEAM', 'DEVELOPER'].includes(role)) {
+        if (['HO', 'ERP_TEAM', 'DEVELOPER', 'GM'].includes(role)) {
             cleanSiteId = null;
             cleanSupplierId = null;
         } else if (role === 'SUPPLIER') {
@@ -241,7 +241,7 @@ const updateUserProfile = async (req, res, next) => {
 
         if (role || site_id !== undefined || supplier_id !== undefined) {
             const activeRole = role || user.role;
-            if (['HO', 'ERP_TEAM', 'DEVELOPER'].includes(activeRole)) {
+            if (['HO', 'ERP_TEAM', 'DEVELOPER', 'GM'].includes(activeRole)) {
                 user.site_id = null;
                 user.supplier_id = null;
             } else if (activeRole === 'SUPPLIER') {

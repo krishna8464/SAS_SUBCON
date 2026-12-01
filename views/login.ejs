@@ -10,19 +10,7 @@
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
     <script>
         (function () {
-            const token = localStorage.getItem('token');
-            if (!token) return;
-
-            fetch('/user/dashboard-view', {
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            }).then((response) => {
-                if (response.ok) {
-                    window.location.replace('/user/dashboard-view');
-                    return;
-                }
-
+            const clearStoredSession = () => {
                 localStorage.removeItem('token');
                 localStorage.removeItem('role');
                 localStorage.removeItem('userId');
@@ -31,16 +19,48 @@
                 localStorage.removeItem('supplierId');
                 document.cookie = 'token=; Max-Age=0; path=/';
                 document.cookie = 'role=; Max-Age=0; path=/';
-            }).catch(() => {
-                localStorage.removeItem('token');
-                localStorage.removeItem('role');
-                localStorage.removeItem('userId');
-                localStorage.removeItem('email');
-                localStorage.removeItem('siteId');
-                localStorage.removeItem('supplierId');
-                document.cookie = 'token=; Max-Age=0; path=/';
-                document.cookie = 'role=; Max-Age=0; path=/';
-            });
+            };
+
+            const notifySessionCheckUnavailable = () => {
+                const showNotice = () => {
+                    const statusBox = document.getElementById('statusBox');
+                    if (!statusBox) return;
+                    statusBox.innerText = "Unable to verify your saved session. Check your connection and try again.";
+                    statusBox.className = "p-4 rounded-xl text-xs font-bold tracking-wider text-center block bg-amber-500/10 text-amber-300 border border-amber-500/20 mb-6";
+                };
+
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', showNotice, { once: true });
+                } else {
+                    showNotice();
+                }
+            };
+
+            const verifyStoredSession = () => {
+                const token = localStorage.getItem('token');
+                if (!token) return;
+
+                fetch('/user/dashboard-view', {
+                    cache: 'no-store',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                }).then((response) => {
+                    if (response.ok) {
+                        window.location.replace('/user/dashboard-view');
+                        return;
+                    }
+
+                    if (response.status === 401 || response.status === 403) {
+                        clearStoredSession();
+                    }
+                }).catch(() => {
+                    notifySessionCheckUnavailable();
+                });
+            };
+
+            verifyStoredSession();
+            window.addEventListener('online', verifyStoredSession);
         })();
     </script>
     <!-- 2. Tailwind CSS Runtime Engine Script CDN -->
