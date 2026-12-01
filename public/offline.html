@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0284c7">
+    <title>Offline - SAS_SUBCON</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: #0b1120;
+            color: #e2e8f0;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            display: grid;
+            place-items: center;
+            padding: 1.5rem;
+            background: #0b1120;
+        }
+
+        main {
+            width: min(100%, 30rem);
+            padding: 2rem;
+            border: 1px solid #334155;
+            border-radius: 1.25rem;
+            background: #111827;
+            text-align: center;
+            box-shadow: 0 24px 60px rgb(0 0 0 / 30%);
+        }
+
+        .mark {
+            width: 3.5rem;
+            height: 3.5rem;
+            display: grid;
+            place-items: center;
+            margin: 0 auto 1.25rem;
+            border: 1px solid rgb(2 132 199 / 40%);
+            border-radius: 1rem;
+            background: rgb(2 132 199 / 15%);
+            color: #38bdf8;
+            font-size: 1.5rem;
+        }
+
+        h1 { margin: 0; color: #f8fafc; font-size: 1.5rem; }
+        p { margin: 0.75rem 0 1.5rem; color: #94a3b8; line-height: 1.6; }
+
+        a {
+            display: inline-block;
+            padding: 0.7rem 1rem;
+            border-radius: 0.75rem;
+            background: #0284c7;
+            color: #fff;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        a:focus-visible { outline: 3px solid #7dd3fc; outline-offset: 3px; }
+    </style>
+</head>
+<body>
+    <main>
+        <div class="mark" aria-hidden="true">⌁</div>
+        <h1>You're offline</h1>
+        <p>SAS_SUBCON needs an internet connection to load current requests and submit updates. Reconnect, then try again.</p>
+        <a href="/">Try again</a>
+    </main>
+</body>
+</html>

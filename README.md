@@ -25,6 +25,14 @@ A subcontractor management application for workforce onboarding, site compliance
 
 The app listens on port 9002 by default.
 
+## Install as a Progressive Web App
+
+Serve SAS_SUBCON over HTTPS in production (localhost is supported for development). On supported browsers, choose **Install App** when the browser offers installation. On iOS/iPadOS, open the site in Safari and use **Share → Add to Home Screen**.
+
+The service worker caches static interface assets and provides an offline fallback page. Application pages are fetched from the server on each navigation; API requests, form submissions, uploads, approvals, and GridFS PDFs are not cached and require a network connection. This keeps workflow data and document handling live rather than using stale offline copies.
+
+When changing the service worker's precached static assets, increment the cache version in `public/sw.js` so installed clients replace the previous cache.
+
 ## Common routes
 - /
 - /user/login-page

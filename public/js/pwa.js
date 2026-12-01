@@ -1,0 +1,60 @@
+(() => {
+    const canRegisterServiceWorker = "serviceWorker" in navigator
+        && (window.isSecureContext || ["localhost", "127.0.0.1"].includes(window.location.hostname));
+
+    if (canRegisterServiceWorker) {
+        navigator.serviceWorker.register("/sw.js", { scope: "/" })
+            .catch((error) => console.error("SAS_SUBCON service worker registration failed:", error));
+    }
+
+    let installPrompt = null;
+    let installButton = null;
+
+    const addInstallButton = () => {
+        const target = document.querySelector("header nav")
+            || document.querySelector("header")
+            || document.body;
+        if (!target) return;
+
+        if (!installButton) {
+            installButton = document.createElement("button");
+            installButton.id = "pwaInstallButton";
+            installButton.className = "pwa-install-button";
+            if (target === document.body) {
+                installButton.classList.add("pwa-install-button--floating");
+            }
+            installButton.type = "button";
+            installButton.textContent = "Install App";
+            installButton.addEventListener("click", async () => {
+                if (!installPrompt) return;
+
+                const prompt = installPrompt;
+                const button = installButton;
+                installPrompt = null;
+                button.disabled = true;
+                try {
+                    await prompt.prompt();
+                    await prompt.userChoice;
+                } catch (error) {
+                    console.error("SAS_SUBCON install prompt failed:", error);
+                }
+                button.remove();
+                if (installButton === button) installButton = null;
+            });
+        }
+
+        if (!installButton.isConnected) target.appendChild(installButton);
+    };
+
+    window.addEventListener("beforeinstallprompt", (event) => {
+        event.preventDefault();
+        installPrompt = event;
+        addInstallButton();
+    });
+
+    window.addEventListener("appinstalled", () => {
+        installPrompt = null;
+        if (installButton) installButton.remove();
+        installButton = null;
+    });
+})();

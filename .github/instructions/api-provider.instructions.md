@@ -1,13 +1,13 @@
 ---
 description: "Use when implementing, reviewing, testing, or debugging Express API routes, external providers, HTTP clients, webhooks, authentication, authorization, MongoDB providers, or environment configuration."
-applyTo:
+'''applyTo:
   - "routes/**"
   - "controllers/**"
   - "middleware/**"
   - "config/**"
   - "index.js"
   - "verify_role_flow.js"
----
+---'''
 
 # API Provider Integration Guidelines
 

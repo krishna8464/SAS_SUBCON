@@ -1,0 +1,39 @@
+.pwa-install-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.25rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #334155;
+    border-radius: 0.75rem;
+    background: #1e293b;
+    color: #cbd5e1;
+    font: 700 0.75rem/1.2 system-ui, sans-serif;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.pwa-install-button:hover {
+    border-color: #0284c7;
+    background: #0c4a6e;
+    color: #f8fafc;
+}
+
+.pwa-install-button:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+
+.pwa-install-button--floating {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    z-index: 1000;
+}
+
+@media (max-width: 640px) {
+    .pwa-install-button {
+        min-height: 2rem;
+        padding: 0.4rem 0.6rem;
+    }
+}

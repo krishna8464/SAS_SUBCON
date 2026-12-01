@@ -31,6 +31,20 @@ app.use(cookieParser());
 
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
+app.get("/manifest.json", (req, res, next) => {
+    res.type("application/manifest+json");
+    res.sendFile(path.join(__dirname, "public", "manifest.json"), (error) => {
+        if (error) next(error);
+    });
+});
+app.get("/sw.js", (req, res, next) => {
+    res.setHeader("Service-Worker-Allowed", "/");
+    res.setHeader("Cache-Control", "no-cache");
+    res.type("application/javascript");
+    res.sendFile(path.join(__dirname, "public", "sw.js"), (error) => {
+        if (error) next(error);
+    });
+});
 app.use(express.static(path.join(__dirname, "public")));
 app.get("/favicon.ico", (req, res) => {
     res.setHeader("Content-Type", "image/svg+xml");
