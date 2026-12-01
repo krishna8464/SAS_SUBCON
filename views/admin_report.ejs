@@ -3,29 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SAS_SUBCON - Admin Report</title>
+  <title>SAS_SUBCON - Admin Operations Report</title>
+  <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
   <link rel="stylesheet" href="/css/theme.css"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script><script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
-        }
-      }
+      theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
     };
   </script>
 </head>
-<body class="bg-slate-950 min-h-screen text-slate-100 antialiased">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-    <header class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl mb-6">
+<body class="bg-slate-950 min-h-screen text-slate-100 antialiased font-sans">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+
+    <!-- ━━━━━━ PAGE HEADER ━━━━━━ -->
+    <header class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl">
       <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div class="flex items-center gap-4">
+          <a href="/user/dashboard-view" class="sas-nav-logo-badge" title="SEEH AL SARYA Engineering LLC" data-company-brand="true">
+            <img src="/images/sas-subcon-logo.svg" alt="SAS Logo" class="sas-nav-logo-img">
+          </a>
           <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-cyan-500 text-lg font-black text-slate-950">
             <%= (user && user.name ? user.name.charAt(0).toUpperCase() : 'A') %>
           </div>
           <div>
             <p class="text-[10px] uppercase tracking-[0.28em] text-violet-400 font-bold">SAS_SUBCON</p>
             <h1 class="text-3xl font-black mt-1">Admin Operations Report</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Generated: <%= new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) %></p>
           </div>
         </div>
 
@@ -33,38 +36,156 @@
           <div class="bg-slate-950 border border-slate-800 rounded-2xl px-4 py-3 text-left min-w-[220px]">
             <div class="text-[10px] uppercase tracking-[0.2em] text-slate-500">Reporting user</div>
             <div class="mt-1 text-sm font-bold text-white"><%= user && user.name ? user.name : 'Admin User' %></div>
-            <div class="text-[11px] text-slate-400"><%= user && user.email ? user.email : 'N/A' %></div>
+            <div class="text-[11px] text-slate-400"><%= user && user.email ? user.email : 'N/A' %> &bull; <%= user && user.role ? user.role : 'HO' %></div>
           </div>
-          <a href="/user/dashboard-view" class="bg-slate-800 border border-slate-700 hover:border-violet-500/40 hover:bg-slate-900 text-slate-200 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition">Back to Dashboard</a>
+          <!-- CSV Export Button -->
+          <a href="/admin-review/report/export-csv"
+             class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition shadow-lg shadow-emerald-900/40">
+            <span>⬇️</span><span>Export CSV</span>
+          </a>
+          <a href="/user/dashboard-view"
+             class="bg-slate-800 border border-slate-700 hover:border-violet-500/40 hover:bg-slate-900 text-slate-200 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition">
+            Back to Dashboard
+          </a>
         </div>
       </div>
     </header>
 
-    <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+    <!-- ━━━━━━ TIER 1 KPI CARDS: Core Pipeline Counts ━━━━━━ -->
+    <section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-slate-500 mb-3">Total Requests</p>
+        <p class="text-[10px] uppercase tracking-[0.2em] text-slate-500 mb-3">📋 Total Requests</p>
         <div class="text-3xl font-black text-white"><%= stats.total %></div>
+        <div class="text-xs text-slate-500 mt-1">All-time submissions</div>
       </div>
       <div class="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-amber-300 mb-3">Pending</p>
+        <p class="text-[10px] uppercase tracking-[0.2em] text-amber-300 mb-3">⏳ In Review</p>
         <div class="text-3xl font-black text-amber-200"><%= stats.pending %></div>
+        <div class="text-xs text-amber-400/70 mt-1">Under Review + Pending HO</div>
       </div>
       <div class="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-emerald-300 mb-3">Approved</p>
+        <p class="text-[10px] uppercase tracking-[0.2em] text-emerald-300 mb-3">✅ Approved</p>
         <div class="text-3xl font-black text-emerald-200"><%= stats.approved %></div>
+        <div class="text-xs text-emerald-400/70 mt-1">Approved + Site Pending</div>
       </div>
       <div class="bg-rose-500/10 border border-rose-500/20 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-rose-300 mb-3">Rejected</p>
+        <p class="text-[10px] uppercase tracking-[0.2em] text-rose-300 mb-3">❌ Rejected</p>
         <div class="text-3xl font-black text-rose-200"><%= stats.rejected %></div>
+        <div class="text-xs text-rose-400/70 mt-1">Terminal rejections</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5">
+        <p class="text-[10px] uppercase tracking-[0.2em] text-slate-400 mb-3">🚫 Cancelled</p>
+        <div class="text-3xl font-black text-slate-300"><%= stats.cancelled %></div>
+        <div class="text-xs text-slate-500 mt-1">Withdrawn applications</div>
       </div>
     </section>
 
+    <!-- ━━━━━━ TIER 2 KPI CARDS: Clearance Gate Metrics ━━━━━━ -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="bg-blue-500/10 border border-blue-500/20 rounded-2xl p-5">
+        <p class="text-[10px] uppercase tracking-[0.2em] text-blue-300 mb-3">🩺 Medical Cleared</p>
+        <div class="text-2xl font-black text-blue-200"><%= stats.medic_approved %></div>
+        <div class="text-xs text-blue-400/70 mt-1">of <%= stats.total %> total submissions</div>
+      </div>
+      <div class="bg-teal-500/10 border border-teal-500/20 rounded-2xl p-5">
+        <p class="text-[10px] uppercase tracking-[0.2em] text-teal-300 mb-3">🛡️ HSE Cleared</p>
+        <div class="text-2xl font-black text-teal-200"><%= stats.hse_approved %></div>
+        <div class="text-xs text-teal-400/70 mt-1">HSE induction approved</div>
+      </div>
+      <div class="bg-orange-500/10 border border-orange-500/20 rounded-2xl p-5">
+        <p class="text-[10px] uppercase tracking-[0.2em] text-orange-300 mb-3">🛠️ WQT Pending</p>
+        <div class="text-2xl font-black text-orange-200"><%= stats.wqt_pending %></div>
+        <div class="text-xs text-orange-400/70 mt-1">Welder qual. outstanding</div>
+      </div>
+      <div class="bg-violet-500/10 border border-violet-500/20 rounded-2xl p-5">
+        <p class="text-[10px] uppercase tracking-[0.2em] text-violet-300 mb-3">⏱️ Avg SLA</p>
+        <div class="text-2xl font-black text-violet-200">
+          <% if (stats.avgSlaHours !== null) { %>
+            <%= stats.avgSlaHours %>h
+          <% } else { %>
+            —
+          <% } %>
+        </div>
+        <div class="text-xs text-violet-400/70 mt-1">Submission to resolution</div>
+      </div>
+    </section>
+
+    <!-- ━━━━━━ TIER 3 KPI: By-Site + By-Nationality + Urgency ━━━━━━ -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+      <!-- By-Site Breakdown -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <p class="text-[10px] uppercase tracking-[0.2em] text-slate-400 font-bold">🗺️ Requests by Site</p>
+        <% const siteEntries = Object.entries(stats.bySite || {}).sort((a,b) => b[1]-a[1]); %>
+        <% if (siteEntries.length === 0) { %>
+          <div class="text-xs text-slate-600 italic">No site data available.</div>
+        <% } else { siteEntries.forEach(function(entry) { %>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs text-slate-300 truncate"><%= entry[0] %></span>
+            <span class="font-black text-sm text-white shrink-0 ml-2"><%= entry[1] %></span>
+          </div>
+          <div class="w-full bg-slate-800 rounded-full h-1.5">
+            <div class="bg-emerald-500 h-1.5 rounded-full" style="width: <%= Math.round((entry[1] / (stats.total || 1)) * 100) %>%"></div>
+          </div>
+        <% }); } %>
+      </div>
+
+      <!-- Top Nationalities -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <p class="text-[10px] uppercase tracking-[0.2em] text-slate-400 font-bold">🌍 Top Nationalities</p>
+        <% const natEntries = stats.byNationality || []; %>
+        <% if (natEntries.length === 0) { %>
+          <div class="text-xs text-slate-600 italic">No nationality data available.</div>
+        <% } else { natEntries.forEach(function(entry) { %>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs text-slate-300"><%= entry.nat %></span>
+            <span class="font-black text-sm text-white shrink-0 ml-2"><%= entry.count %></span>
+          </div>
+          <div class="w-full bg-slate-800 rounded-full h-1.5">
+            <div class="bg-blue-500 h-1.5 rounded-full" style="width: <%= Math.round((entry.count / (stats.total || 1)) * 100) %>%"></div>
+          </div>
+        <% }); } %>
+      </div>
+
+      <!-- Urgency Split -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <p class="text-[10px] uppercase tracking-[0.2em] text-slate-400 font-bold">🚦 Urgency Breakdown</p>
+        <% const urgency = stats.urgencyCount || {}; %>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-400">Normal</span>
+          <span class="font-black text-white"><%= urgency['Normal'] || 0 %></span>
+        </div>
+        <div class="w-full bg-slate-800 rounded-full h-1.5">
+          <div class="bg-slate-500 h-1.5 rounded-full" style="width: <%= Math.round(((urgency['Normal'] || 0) / (stats.total || 1)) * 100) %>%"></div>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-amber-400">Urgent</span>
+          <span class="font-black text-amber-300"><%= urgency['Urgent'] || 0 %></span>
+        </div>
+        <div class="w-full bg-slate-800 rounded-full h-1.5">
+          <div class="bg-amber-500 h-1.5 rounded-full" style="width: <%= Math.round(((urgency['Urgent'] || 0) / (stats.total || 1)) * 100) %>%"></div>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-rose-400">Critical Emergency</span>
+          <span class="font-black text-rose-300"><%= urgency['Critical Emergency'] || 0 %></span>
+        </div>
+        <div class="w-full bg-slate-800 rounded-full h-1.5">
+          <div class="bg-rose-600 h-1.5 rounded-full" style="width: <%= Math.round(((urgency['Critical Emergency'] || 0) / (stats.total || 1)) * 100) %>%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ━━━━━━ FULL REQUEST LEDGER TABLE ━━━━━━ -->
     <section class="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-3">
+      <div class="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 flex-wrap">
         <div>
           <p class="text-[10px] uppercase tracking-[0.25em] text-violet-400 font-bold">Request Ledger</p>
-          <h2 class="text-xl font-black mt-1 text-white">All Mobilization Requests</h2>
+          <h2 class="text-xl font-black mt-1 text-white">All Mobilization Requests (<%= requests ? requests.length : 0 %>)</h2>
         </div>
+        <a href="/admin-review/report/export-csv"
+           class="inline-flex items-center gap-2 bg-emerald-600/80 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition shrink-0">
+          <span>⬇️</span><span>Download CSV</span>
+        </a>
       </div>
 
       <div class="overflow-x-auto">
@@ -75,15 +196,17 @@
               <th class="px-4 py-3">Supplier</th>
               <th class="px-4 py-3">Site</th>
               <th class="px-4 py-3">Designation</th>
+              <th class="px-4 py-3">Urgency</th>
               <th class="px-4 py-3">Status</th>
               <th class="px-4 py-3">Medical / HSE</th>
-              <th class="px-4 py-3">Created</th>
+              <th class="px-4 py-3">Subcon ID</th>
+              <th class="px-4 py-3">Submitted</th>
             </tr>
           </thead>
           <tbody>
             <% if (!requests || !requests.length) { %>
               <tr>
-                <td colspan="7" class="px-4 py-10 text-center text-slate-500 text-xs uppercase tracking-wider">No mobilization requests available.</td>
+                <td colspan="9" class="px-4 py-10 text-center text-slate-500 text-xs uppercase tracking-wider">No mobilization requests available.</td>
               </tr>
             <% } else { %>
               <% requests.forEach(function(request) { %>
@@ -91,28 +214,48 @@
                   <td class="px-4 py-4">
                     <div class="font-bold text-white"><%= request.employee_name || 'N/A' %></div>
                     <div class="text-[10px] text-slate-500 font-mono"><%= request.civil_id || 'N/A' %></div>
+                    <div class="text-[10px] text-slate-500"><%= request.nationality || '' %></div>
                   </td>
                   <td class="px-4 py-4">
                     <div class="text-slate-200"><%= request.sub_company_id && request.sub_company_id.supplier_name ? request.sub_company_id.supplier_name : 'N/A' %></div>
-                    <div class="text-[10px] text-slate-500"><%= request.sub_company_id && request.sub_company_id.contact_email ? request.sub_company_id.contact_email : 'N/A' %></div>
+                    <div class="text-[10px] text-slate-500"><%= request.sub_company_id && request.sub_company_id.contact_email ? request.sub_company_id.contact_email : '' %></div>
                   </td>
                   <td class="px-4 py-4">
                     <div class="text-slate-200"><%= request.target_site_id && request.target_site_id.site_name ? request.target_site_id.site_name : 'N/A' %></div>
-                    <div class="text-[10px] text-slate-500"><%= request.target_site_id && request.target_site_id.site_code ? request.target_site_id.site_code : 'N/A' %></div>
+                    <div class="text-[10px] text-slate-500"><%= request.target_site_id && request.target_site_id.site_code ? request.target_site_id.site_code : '' %></div>
                   </td>
                   <td class="px-4 py-4 text-slate-200">
                     <%= request.designation_id && request.designation_id.title ? request.designation_id.title : 'N/A' %>
+                  </td>
+                  <td class="px-4 py-4">
+                    <% let urgencyClass = 'bg-slate-800 text-slate-300 border-slate-700'; %>
+                    <% if (request.urgency === 'Urgent') urgencyClass = 'bg-amber-500/10 text-amber-300 border-amber-500/20'; %>
+                    <% if (request.urgency === 'Critical Emergency') urgencyClass = 'bg-rose-500/10 text-rose-300 border-rose-500/20'; %>
+                    <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wider font-black border <%= urgencyClass %>">
+                      <%= request.urgency || 'Normal' %>
+                    </span>
                   </td>
                   <td class="px-4 py-4">
                     <% let badgeClass = 'bg-slate-800 text-slate-300 border border-slate-700'; %>
                     <% if (request.status === 'Approved' || request.status === 'Pending Site Admin') badgeClass = 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'; %>
                     <% if (request.status === 'Under Review' || request.status === 'Pending HO Approval') badgeClass = 'bg-amber-500/10 text-amber-300 border border-amber-500/20'; %>
                     <% if (request.status === 'Rejected') badgeClass = 'bg-rose-500/10 text-rose-300 border border-rose-500/20'; %>
+                    <% if (request.status === 'Cancelled') badgeClass = 'bg-slate-700 text-slate-400 border border-slate-600'; %>
                     <span class="inline-flex px-2 py-1 rounded-full text-[10px] uppercase tracking-wider font-black <%= badgeClass %>"><%= request.status %></span>
                   </td>
-                  <td class="px-4 py-4 text-slate-200">
+                  <td class="px-4 py-4 text-slate-200 text-xs">
                     <div><span class="text-slate-400">Med:</span> <%= request.medical_status || 'Pending' %></div>
                     <div><span class="text-slate-400">HSE:</span> <%= request.hse_status || 'Pending' %></div>
+                    <% if (request.wqt_status && request.wqt_status !== 'Not Required') { %>
+                      <div><span class="text-slate-400">WQT:</span> <%= request.wqt_status %></div>
+                    <% } %>
+                  </td>
+                  <td class="px-4 py-4">
+                    <% if (request.subcon_id) { %>
+                      <span class="font-mono font-black text-emerald-400 text-xs"><%= request.subcon_id %></span>
+                    <% } else { %>
+                      <span class="text-slate-600 text-xs">—</span>
+                    <% } %>
                   </td>
                   <td class="px-4 py-4 text-slate-500 text-[11px]">
                     <%= new Date(request.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) %>
@@ -124,6 +267,7 @@
         </table>
       </div>
     </section>
+
   </div>
 </body>
 </html>

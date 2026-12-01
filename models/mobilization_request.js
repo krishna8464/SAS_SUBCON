@@ -60,6 +60,14 @@ const MobilizationRequestSchema = new mongoose.Schema({
         type: String,
         default: ""
     },
+    rejection_remarks: {
+        type: String,
+        default: ""
+    },
+    withdrawal_comment: {
+        type: String,
+        default: ""
+    },
     medical_file_url: {
         type: String,
         required: true
@@ -127,6 +135,19 @@ const MobilizationRequestSchema = new mongoose.Schema({
     subcon_id: {
         type: String,
         default: ""
+    },
+    purgeScheduledAt: {
+        type: Date,
+        default: null
+    },
+    purgeCompletedAt: {
+        type: Date,
+        default: null
+    },
+    // Array of file URLs to purge at purgeScheduledAt time (populated by scheduleDocumentRetentionPurge)
+    purgeFileUrls: {
+        type: [String],
+        default: []
     },
     submission_history: {
         type: Array,

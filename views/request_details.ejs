@@ -4,33 +4,342 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SAS_SUBCON - Applicant Verification File</title>
-    <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script><script src="https://cdn.tailwindcss.com"></script>
+    <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
+    <script src="/js/professional_ui.js"></script>
+    <link rel="stylesheet" href="/css/theme.css">
+    <link rel="stylesheet" href="/css/company_brand.css">
+    <script src="/js/theme_manager.js"></script>
+    <script src="/js/company_brand.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
             theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
         }
     </script>
+    <style>
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 10mm;
+            }
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                font-family: Arial, sans-serif !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .no-print, 
+            header, 
+            #banner_active_deployment_warning, 
+            #hoReviewConsole, 
+            #biometricGrid, 
+            #complianceDocsCard, 
+            #timelineDeckCard, 
+            button, 
+            a {
+                display: none !important;
+            }
+            #mobilizationGatePassSection {
+                display: block !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            #mobilizationGatePassCard {
+                display: block !important;
+                background: #ffffff !important;
+                color: #0f172a !important;
+                border: 2px solid #0f172a !important;
+                border-radius: 8px !important;
+                box-shadow: none !important;
+                margin: 0 auto !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 24px !important;
+                page-break-inside: avoid !important;
+            }
+            .print-force-black {
+                color: #000000 !important;
+            }
+            .print-force-bg {
+                background-color: #f8fafc !important;
+                color: #000000 !important;
+                border-color: #cbd5e1 !important;
+            }
+            .print-stamp {
+                border: 2px dashed #059669 !important;
+                background: #f0fdf4 !important;
+                color: #065f46 !important;
+            }
+        }
+    </style>
 </head>
 <body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0">
 
     <div class="flex flex-col w-full min-h-screen items-stretch justify-start">
-        <header class="bg-slate-950 border-b border-slate-800 px-6 py-4 shadow-lg w-full shrink-0">
-            <div class="max-w-7xl mx-auto flex justify-between items-center w-full">
-                <div>
-                    <h1 class="text-xl font-black tracking-tight text-white flex items-center gap-2">
-                        <button onclick="window.history.back()" class="bg-slate-900 border border-slate-800 text-slate-400 font-bold px-3 py-1.5 text-xs rounded-xl hover:text-white transition">◀ Back to Portal</button>
-                        <span>SAS_SUBCON Personnel Profile File</span>
-                    </h1>
+        <header class="bg-slate-950 border-b border-slate-800 px-6 py-4 shadow-lg w-full shrink-0 no-print">
+            <div class="max-w-7xl mx-auto flex justify-between items-center w-full flex-wrap gap-3">
+                <div class="flex items-center gap-3">
+                    <a href="/user/dashboard-view" class="sas-nav-logo-badge" title="SEEH AL SARYA Engineering LLC" data-company-brand="true">
+                        <img src="/images/sas-subcon-logo.svg" alt="SAS Logo" class="sas-nav-logo-img">
+                    </a>
+                    <div>
+                        <h1 class="text-xl font-black tracking-tight text-white flex items-center gap-2">
+                            <button onclick="window.history.back()" class="bg-slate-900 border border-slate-800 text-slate-400 font-bold px-3 py-1.5 text-xs rounded-xl hover:text-white transition">◀ Back to Portal</button>
+                            <span>SAS_SUBCON Personnel Profile File</span>
+                        </h1>
+                    </div>
                 </div>
-                <div id="globalLifecycleStatusBadge" class="text-xs bg-slate-900 border border-slate-800 px-3 py-1.5 font-black uppercase tracking-wider rounded-xl select-none">Under Review</div>
+                <div class="flex items-center gap-3">
+                    <button id="btn_print_gate_pass_top" onclick="window.print()" class="hidden bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-3.5 py-1.5 rounded-xl uppercase tracking-wider transition shadow-lg shadow-emerald-900/40 flex items-center gap-1.5">
+                        <span>🖨️ Print Gate Pass</span>
+                    </button>
+                    <div id="globalLifecycleStatusBadge" class="text-xs bg-slate-900 border border-slate-800 px-3 py-1.5 font-black uppercase tracking-wider rounded-xl select-none">Under Review</div>
+                </div>
             </div>
         </header>
 
         <!-- MAIN OVERVIEW CONTAINER SPACE -->
         <main class="flex-1 w-full max-w-7xl mx-auto p-6 space-y-6 flex flex-col items-stretch">
             
+            <!-- ⚠️ CRITICAL HO ALERT: ACTIVE AT ANOTHER SITE WARNING BANNER -->
+            <div id="banner_active_deployment_warning" class="hidden bg-rose-950/40 border-2 border-rose-500/60 rounded-2xl p-5 shadow-2xl no-print">
+                <div class="flex items-start gap-4">
+                    <div class="p-3 bg-rose-500/20 border border-rose-500/30 rounded-xl text-rose-400 text-2xl shrink-0">⚠️</div>
+                    <div class="space-y-2 flex-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-[10px] font-black uppercase tracking-widest bg-rose-600 text-white px-2.5 py-0.5 rounded-full shadow-sm">CRITICAL HO WARNING</span>
+                            <h4 class="text-sm font-black text-rose-200 uppercase tracking-wide">Civil ID Active at Another Worksite</h4>
+                        </div>
+                        <p id="txt_active_deployment_warning" class="text-xs text-rose-200/90 leading-relaxed font-medium">--</p>
+                        <div id="details_active_deployment" class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-950/80 p-3 rounded-xl border border-rose-500/25 text-xs font-mono">
+                            <div><span class="text-slate-500 block text-[10px] uppercase">Active Site:</span> <span id="lbl_conflict_site" class="text-rose-300 font-bold">--</span></div>
+                            <div><span class="text-slate-500 block text-[10px] uppercase">Active Subcon ID:</span> <span id="lbl_conflict_subcon" class="text-rose-300 font-bold">--</span></div>
+                            <div><span class="text-slate-500 block text-[10px] uppercase">Action Notice:</span> <span class="text-amber-400">Previous deployment will be marked Inactive on approval</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 🏢 HEAD OFFICE AUTHORIZATION & SUBCON ID ISSUANCE CONSOLE -->
+            <div id="hoReviewConsole" class="hidden bg-slate-950 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4 no-print">
+                <div class="flex justify-between items-center border-b border-slate-900 pb-3 flex-wrap gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="p-1.5 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-emerald-400 text-sm">🏢</span>
+                        <h3 class="text-sm font-black uppercase tracking-wider text-white">Head Office Final Clearance Desk</h3>
+                    </div>
+                    <span class="text-[10px] text-emerald-400 font-bold uppercase tracking-wider bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-lg">Tier 3 Terminal Gate</span>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <div class="space-y-2">
+                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400 block flex items-center justify-between">
+                            <span>Subcon ID (Required for Clearance)</span>
+                            <span class="text-emerald-400 font-mono">SAS-&lt;SITECODE&gt;-&lt;YEAR&gt;-&lt;4DIGIT&gt;</span>
+                        </label>
+                        <div class="flex gap-2">
+                            <input id="txt_ho_subcon_id" type="text" placeholder="e.g. SAS-SAS01-2026-0001" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-mono text-emerald-300 font-bold uppercase tracking-wider focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                            <button id="btn_auto_generate_subcon_id" type="button" onclick="handleAutoGenerateSubconId()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-4 py-2.5 rounded-xl uppercase tracking-wider transition shadow-lg shadow-emerald-900/30 flex items-center gap-1.5 shrink-0">
+                                <span>⚡ Auto-Generate Subcon ID</span>
+                            </button>
+                        </div>
+                        <div id="subcon_gen_feedback" class="hidden text-[11px] font-mono text-emerald-400">✓ Auto-generated next sequence ID for target site</div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400 block">Approval Directive / Operations Note</label>
+                        <input id="txt_ho_comment" type="text" value="Approved by Head Office Operations" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                        <p class="text-[10px] text-slate-500">Logs into the audit ledger and notifies supplier & site administration.</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-900 flex-wrap">
+                    <button id="btn_reject_ho" type="button" onclick="handleHoDecision('Rejected')" class="bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-600 hover:text-white font-black text-xs px-4 py-2.5 rounded-xl uppercase tracking-wider transition">
+                        ❌ Reject Application
+                    </button>
+                    <button id="btn_approve_ho" type="button" onclick="handleHoDecision('Approved')" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-6 py-2.5 rounded-xl uppercase tracking-wider transition shadow-lg shadow-emerald-900/40 flex items-center gap-2">
+                        <span>✅ Authorize & Issue Subcon ID</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 🚫 WITHDRAW APPLICATION CONSOLE (Supplier, HO, ERP_TEAM, DEVELOPER) -->
+            <div id="withdrawRequestConsole" class="hidden bg-rose-950/20 border border-rose-500/30 rounded-2xl p-5 shadow-xl space-y-3 no-print">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-rose-400 text-lg">🚫</span>
+                        <h3 class="text-sm font-black uppercase tracking-wider text-rose-200">Withdraw Mobilization Application</h3>
+                    </div>
+                    <span class="text-[10px] text-rose-300/80 font-bold uppercase tracking-wider">Audit Comment Required</span>
+                </div>
+                <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-end">
+                    <div class="flex-1">
+                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1.5">Withdrawal Reason / Comment</label>
+                        <input id="txt_withdraw_comment" type="text" placeholder="Enter reason for withdrawing this application..." class="w-full bg-slate-900 border border-rose-500/30 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-rose-500">
+                    </div>
+                    <button type="button" onclick="handleWithdrawRequest()" class="bg-rose-600 hover:bg-rose-500 text-white font-black text-xs px-5 py-2.5 rounded-xl uppercase tracking-wider transition whitespace-nowrap shadow-lg shadow-rose-900/30">
+                        🚫 Withdraw Application
+                    </button>
+                </div>
+            </div>
+
+            <!-- 🖨️ MOBILIZATION CLEARANCE GATE PASS CONTAINER (Printable) -->
+            <div id="mobilizationGatePassSection" class="hidden space-y-4">
+                <div class="flex justify-between items-center no-print flex-wrap gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-emerald-400 text-lg">🎫</span>
+                        <h2 class="text-sm font-black uppercase tracking-wider text-white">Mobilization Clearance Gate Pass</h2>
+                        <span class="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-0.5 rounded-full font-bold uppercase">Officially Cleared</span>
+                    </div>
+                    <button onclick="window.print()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-4 py-2 rounded-xl uppercase tracking-wider transition shadow-lg shadow-emerald-900/30 flex items-center gap-2">
+                        <span>🖨️ Print Gate Pass</span>
+                    </button>
+                </div>
+
+                <!-- PRINTABLE GATE PASS CARD -->
+                <div id="mobilizationGatePassCard" class="bg-slate-950 border-2 border-emerald-500/40 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+                    <!-- GATE PASS HEADER -->
+                    <div class="border-b-2 border-slate-800 pb-5 flex justify-between items-start flex-wrap gap-4 print-force-black">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xl font-black tracking-tight text-white print-force-black">SAS GROUP OF COMPANIES</span>
+                                <span class="text-xs bg-emerald-500 text-slate-950 px-2 py-0.5 font-black uppercase rounded">SECURITY APPROVED</span>
+                            </div>
+                            <div class="text-xs uppercase tracking-widest text-slate-400 font-bold print-force-black">Subcontractor Workforce Logistics & Camp Allocation Clearance</div>
+                            <div class="text-[11px] text-slate-500 font-medium">Sultanate of Oman Oilfield & Special Economic Zone Project Access</div>
+                        </div>
+                        <div class="text-right space-y-1">
+                            <div class="text-xs text-slate-400 font-bold uppercase">GATE PASS REF:</div>
+                            <div id="gp_ref_code" class="text-sm font-black font-mono text-emerald-400 print-force-black">GP-SAS-0000</div>
+                            <div class="text-[10px] text-slate-400 font-mono">Issued: <span id="gp_issue_date" class="text-slate-300 font-bold">--</span></div>
+                        </div>
+                    </div>
+
+                    <!-- WORKER IDENTIFICATION & SITE CREDENTIALS ROW -->
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 items-center">
+                        <!-- AVATAR / PROFILE BADGE -->
+                        <div class="flex flex-col items-center justify-center p-4 bg-slate-900 rounded-xl border border-slate-800 text-center print-force-bg">
+                            <div class="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-500 flex items-center justify-center text-3xl font-black text-emerald-400 mb-2" id="gp_avatar">
+                                👤
+                            </div>
+                            <span class="text-[10px] font-black uppercase tracking-wider text-emerald-400 print-force-black">VERIFIED WORKER</span>
+                            <span id="gp_status_tag" class="text-[9px] font-mono text-slate-400 uppercase mt-0.5">CLEARED FOR SITE</span>
+                        </div>
+
+                        <!-- PRIMARY IDENTITY DETAILS -->
+                        <div class="md:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                            <div class="sm:col-span-2">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase block">Personnel Full Name:</span>
+                                <span id="gp_name" class="text-lg font-black text-white uppercase tracking-wide print-force-black">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] font-bold text-slate-400 uppercase block">Assigned Subcon ID:</span>
+                                <span id="gp_subcon_id" class="text-base font-black font-mono text-emerald-300 tracking-wider print-force-black">--</span>
+                            </div>
+
+                            <div>
+                                <span class="text-[10px] font-bold text-slate-400 uppercase block">Civil ID Number:</span>
+                                <span id="gp_civil_id" class="font-mono font-bold text-slate-200 print-force-black">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] font-bold text-slate-400 uppercase block">Nationality:</span>
+                                <span id="gp_nationality" class="font-bold text-slate-200 print-force-black">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] font-bold text-slate-400 uppercase block">Date of Birth:</span>
+                                <span id="gp_dob" class="font-mono text-slate-200 print-force-black">--</span>
+                            </div>
+
+                            <div>
+                                <span class="text-[10px] font-bold text-slate-400 uppercase block">Trade Designation:</span>
+                                <span id="gp_designation" class="font-black text-emerald-400 uppercase print-force-black">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] font-bold text-slate-400 uppercase block">Subcontractor Employer:</span>
+                                <span id="gp_employer" class="font-bold text-slate-200 print-force-black">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] font-bold text-slate-400 uppercase block">Mobile GSM:</span>
+                                <span id="gp_mobile" class="font-mono text-slate-200 print-force-black">--</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SITE & HOUSING LOGISTICS -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-900/80 p-4 rounded-xl border border-slate-800 text-xs print-force-bg">
+                        <div>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase block">Authorized Destination Worksite:</span>
+                            <span id="gp_site" class="text-sm font-black text-white print-force-black">--</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase block">Site Location / Sector:</span>
+                            <span id="gp_location" class="font-semibold text-slate-300 print-force-black">--</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase block">Housing Allocation / Room:</span>
+                            <span id="gp_housing" class="font-mono font-bold text-emerald-400 print-force-black">--</span>
+                        </div>
+                    </div>
+
+                    <!-- 4-WAY VERIFICATION CLEARANCE STAMPS -->
+                    <div class="space-y-2">
+                        <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 block">Gate Clearance Verification Matrix</span>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
+                            <div class="p-3 rounded-xl border-2 border-emerald-500/40 bg-emerald-500/10 print-stamp">
+                                <div class="text-emerald-400 font-black text-sm">✓ PASSED</div>
+                                <div class="text-[10px] font-bold text-slate-300 uppercase mt-0.5 print-force-black">Medical Fitness</div>
+                                <div class="text-[9px] text-slate-400 font-mono print-force-black">Fit-For-Duty Certified</div>
+                            </div>
+                            <div class="p-3 rounded-xl border-2 border-emerald-500/40 bg-emerald-500/10 print-stamp">
+                                <div class="text-emerald-400 font-black text-sm">✓ COMPLIANT</div>
+                                <div class="text-[10px] font-bold text-slate-300 uppercase mt-0.5 print-force-black">HSE Safety Induction</div>
+                                <div class="text-[9px] text-slate-400 font-mono print-force-black">Site Safety Cleared</div>
+                            </div>
+                            <div class="p-3 rounded-xl border-2 border-emerald-500/40 bg-emerald-500/10 print-stamp">
+                                <div id="gp_wqt_stamp_status" class="text-emerald-400 font-black text-sm">✓ VERIFIED</div>
+                                <div class="text-[10px] font-bold text-slate-300 uppercase mt-0.5 print-force-black">WQT Qualification</div>
+                                <div id="gp_wqt_stamp_note" class="text-[9px] text-slate-400 font-mono print-force-black">Technical Gate Cleared</div>
+                            </div>
+                            <div class="p-3 rounded-xl border-2 border-emerald-500/40 bg-emerald-500/10 print-stamp">
+                                <div class="text-emerald-400 font-black text-sm">✓ ISSUED</div>
+                                <div class="text-[10px] font-bold text-slate-300 uppercase mt-0.5 print-force-black">Head Office Approval</div>
+                                <div class="text-[9px] text-slate-400 font-mono print-force-black">Final Mobilization Cleared</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- OFFICIAL SIGN-OFF AND ENTRY STAMP BLOCKS -->
+                    <div class="pt-4 border-t-2 border-slate-800 grid grid-cols-2 md:grid-cols-4 gap-4 text-[10px] print-force-black">
+                        <div class="border border-slate-800 p-3 rounded-xl text-center space-y-3 print-force-bg">
+                            <span class="text-slate-400 uppercase font-bold block">Site HSE Officer</span>
+                            <div class="border-b border-dashed border-slate-700 h-6"></div>
+                            <span class="text-slate-500 font-mono block">Signature & Date</span>
+                        </div>
+                        <div class="border border-slate-800 p-3 rounded-xl text-center space-y-3 print-force-bg">
+                            <span class="text-slate-400 uppercase font-bold block">Camp Security Gate</span>
+                            <div class="border-b border-dashed border-slate-700 h-6"></div>
+                            <span class="text-slate-500 font-mono block">Entry Verified & Stamped</span>
+                        </div>
+                        <div class="border border-slate-800 p-3 rounded-xl text-center space-y-3 print-force-bg">
+                            <span class="text-slate-400 uppercase font-bold block">Head Office Auth Seal</span>
+                            <div class="border-b border-dashed border-slate-700 h-6"></div>
+                            <span class="text-emerald-400 font-bold font-mono block">DIGITALLY AUTHORIZED</span>
+                        </div>
+                        <div class="border border-slate-800 p-3 rounded-xl text-center space-y-3 print-force-bg">
+                            <span class="text-slate-400 uppercase font-bold block">Worker Acknowledgment</span>
+                            <div class="border-b border-dashed border-slate-700 h-6"></div>
+                            <span class="text-slate-500 font-mono block">Employee Signature</span>
+                        </div>
+                    </div>
+
+                    <div class="text-center text-[9px] text-slate-500 border-t border-slate-900 pt-2 print-force-black">
+                        This Mobilization Clearance Gate Pass is an official document of SAS Group. Any unauthorized duplication or tampering is strictly prohibited under Oman Labor & HSE Regulations.
+                    </div>
+                </div>
+            </div>
+            
             <!-- BIOMETRIC DATA CARDS GRID PANEL ROW -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+            <div id="biometricGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch no-print">
                 
                 <!-- ACCOUNT PROFILE PANEL CONTAINER -->
                 <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl space-y-4">
@@ -39,7 +348,9 @@
                         <div><span class="text-slate-500 font-semibold block uppercase">Employee Name:</span> <span id="lbl_worker_name" class="text-sm font-black text-white uppercase tracking-wide">--</span></div>
                         <div id="wrap_assigned_subcon_id" class="hidden rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3">
                             <span class="text-slate-500 font-semibold block uppercase">Assigned Subcon ID:</span>
-                            <span id="lbl_subcon_id" class="text-lg font-black text-emerald-300 uppercase tracking-[0.18em]">--</span>
+                            <div class="flex items-center justify-between gap-2 mt-1">
+                                <span id="lbl_subcon_id" class="text-lg font-black text-emerald-300 uppercase tracking-[0.18em]">--</span>
+                            </div>
                         </div>
                         <div><span class="text-slate-500 font-semibold block uppercase">Oman Civil ID:</span> <span id="lbl_civil_id" class="font-mono text-slate-200 font-bold">--</span></div>
                         <div class="grid grid-cols-2 gap-2">
@@ -88,7 +399,7 @@
             </div>
 
             <!-- COMPLIANCE BINARY ATTACHMENTS VIEW CARDS ROW -->
-            <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl space-y-3">
+            <div id="complianceDocsCard" class="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl space-y-3 no-print">
                 <h3 class="text-sm font-black uppercase tracking-wider text-slate-400 border-b border-slate-900 pb-2">📄 Uploaded Compliance Certificate Documents</h3>
                 <div class="flex items-center gap-3 flex-wrap">
                     <a id="btn_view_medical" href="#" target="_id_view" class="bg-blue-500/10 text-blue-400 border border-blue-500/20 hover:bg-blue-600 hover:text-white px-4 py-2.5 rounded-xl font-black uppercase tracking-wider text-xs transition">📄 Review Fit-For-Duty Medical PDF</a>
@@ -96,8 +407,9 @@
                     <a id="btn_view_wqt" href="#" target="_id_view" class="hidden bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-600 hover:text-white px-4 py-2.5 rounded-xl font-black uppercase tracking-wider text-xs transition">📄 Review Welder WQT PDF</a>
                 </div>
             </div>
+
             <!-- CHRONOLOGICAL HISTORY TIMELINE PANEL DECK BLOCK (BOTTOM FUNCTIONAL ALIGNMENT) -->
-            <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl flex flex-col items-stretch space-y-4">
+            <div id="timelineDeckCard" class="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl flex flex-col items-stretch space-y-4 no-print">
                 <div class="border-b border-slate-900 pb-3 flex justify-between items-center">
                     <h3 class="text-sm font-black uppercase tracking-wider text-slate-400 flex items-center gap-2">
                         <span>⏱️ Audit Submission History Log Timeline</span>
@@ -117,6 +429,7 @@
     <script>
         const activeToken = localStorage.getItem('token');
         const activeRequestId = "<%= requestId %>"; // Injected safely from backend express view router params
+        let currentRequestData = null;
 
         if (!activeToken) { window.location.href = "/user/login-page"; }
 
@@ -131,9 +444,10 @@
                 if (!res.ok) throw new Error(data.message);
 
                 const req = data.request;
+                currentRequestData = req;
 
                 // 1. Map static text biometric data fields
-                document.getElementById('lbl_worker_name').innerText = req.employee_name;
+                document.getElementById('lbl_worker_name').innerText = req.employee_name || '--';
                 const subconWrap = document.getElementById('wrap_assigned_subcon_id');
                 const subconField = document.getElementById('lbl_subcon_id');
                 if (req.subcon_id) {
@@ -142,21 +456,20 @@
                 } else {
                     subconWrap.classList.add('hidden');
                 }
-                document.getElementById('lbl_civil_id').innerText = req.civil_id;
-                document.getElementById('lbl_nationality').innerText = req.nationality;
-                document.getElementById('lbl_dob').innerText = new Date(req.dob).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-                document.getElementById('lbl_mobile').innerText = req.mobile_number;
-                document.getElementById('lbl_civil_expire').innerText = new Date(req.civil_expire).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-                
+                document.getElementById('lbl_civil_id').innerText = req.civil_id || '--';
+                document.getElementById('lbl_nationality').innerText = req.nationality || '--';
+                document.getElementById('lbl_dob').innerText = req.dob ? new Date(req.dob).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '--';
+                document.getElementById('lbl_mobile').innerText = req.mobile_number || '--';
+                document.getElementById('lbl_civil_expire').innerText = req.civil_expire ? new Date(req.civil_expire).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '--';
                 document.getElementById('lbl_designation').innerText = req.designation_id ? req.designation_id.title : 'Expatriate Labor';
-                document.getElementById('lbl_site').innerText = req.target_site_id ? `${req.target_site_id.site_name.toUpperCase()} (${req.target_site_id.location})` : 'Global Core';
-                document.getElementById('lbl_lodging').innerText = req.accommodation_type;
-                document.getElementById('lbl_urgency').innerText = req.urgency;
-                document.getElementById('lbl_sponsor').innerText = req.sponsor_company;
+                document.getElementById('lbl_site').innerText = req.target_site_id ? `${req.target_site_id.site_name.toUpperCase()} (${req.target_site_id.location || req.target_site_id.site_code || ''})` : 'Global Core';
+                document.getElementById('lbl_lodging').innerText = req.accommodation_type || '--';
+                document.getElementById('lbl_urgency').innerText = req.urgency || '--';
+                document.getElementById('lbl_sponsor').innerText = req.sponsor_company || '--';
 
                 // 2. Configure compliance text viewers link anchors
-                document.getElementById('btn_view_medical').href = req.medical_file_url;
-                document.getElementById('btn_view_hse').href = req.hse_file_url;
+                document.getElementById('btn_view_medical').href = req.medical_file_url || '#';
+                document.getElementById('btn_view_hse').href = req.hse_file_url || '#';
                 
                 if (req.wqt_file_url && req.wqt_file_url.trim() !== "") {
                     const wqtBtn = document.getElementById('btn_view_wqt');
@@ -176,10 +489,239 @@
                 else if (req.status.includes('Resubmit')) gBadge.className = "text-xs bg-rose-500/10 text-rose-400 border border-rose-500/20 px-3 py-1.5 font-black uppercase tracking-wider rounded-xl";
                 else gBadge.className = "text-xs bg-amber-500/10 text-amber-400 border border-amber-500/20 px-3 py-1.5 font-black uppercase tracking-wider rounded-xl";
 
-                // 4. CHRONOLOGICAL LOGS PAINTER TABLE: Compiles full site medic & hse historical evaluation tracks
+                // 4. CHECK CIVIL ID CONFLICT AT ANOTHER SITE (HO Warning)
+                checkAndRenderCivilIdActiveConflict(data.active_conflict, req.civil_id);
+
+                // 5. RENDER HO ACTIONS CONSOLE IF APPLICABLE
+                checkAndRenderHoConsole(req);
+
+                // 6. RENDER PRINTABLE GATE PASS IF APPROVED
+                if (req.status === 'Approved') {
+                    renderPrintableGatePass(req);
+                } else {
+                    document.getElementById('mobilizationGatePassSection').classList.add('hidden');
+                    document.getElementById('btn_print_gate_pass_top').classList.add('hidden');
+                }
+
+                // 7. CHRONOLOGICAL LOGS PAINTER TABLE: Compiles full site medic & hse historical evaluation tracks
                 paintHistoryChronologyTimeline(req.submission_history || []);
 
             } catch (err) { alert("Console Initialization Fault: " + err.message); }
+        }
+
+        async function checkAndRenderCivilIdActiveConflict(preloadedConflict, civilId) {
+            const warningBanner = document.getElementById('banner_active_deployment_warning');
+            const warningText = document.getElementById('txt_active_deployment_warning');
+            const conflictSiteLbl = document.getElementById('lbl_conflict_site');
+            const conflictSubconLbl = document.getElementById('lbl_conflict_subcon');
+
+            if (preloadedConflict) {
+                renderConflictDetails(preloadedConflict);
+                return;
+            }
+
+            // Fallback: Query dedicated active deployment check endpoint
+            try {
+                const res = await fetch(`/admin-review/check-active-deployment/${activeRequestId}`, {
+                    headers: { 'Authorization': `Bearer ${activeToken}` }
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data.hasActiveConflict && data.conflictDeployments && data.conflictDeployments.length > 0) {
+                    const c = data.conflictDeployments[0];
+                    renderConflictDetails({
+                        subcon_id: c.subcon_id,
+                        current_site_id: { site_name: c.site_name, site_code: c.site_code, location: c.location }
+                    }, data.warningMessage);
+                } else {
+                    warningBanner.classList.add('hidden');
+                }
+            } catch (e) {
+                console.warn("Could not check civil ID deployment conflict:", e.message);
+            }
+
+            function renderConflictDetails(conflictObj, customWarning) {
+                const siteName = (conflictObj.current_site_id && conflictObj.current_site_id.site_name) || "Another Worksite";
+                const siteCode = (conflictObj.current_site_id && conflictObj.current_site_id.site_code) ? ` (${conflictObj.current_site_id.site_code})` : "";
+                const subcon = conflictObj.subcon_id || "N/A";
+
+                warningText.innerText = customWarning || `Worker with Civil ID ${civilId} is currently registered as ACTIVE at ${siteName}${siteCode}. Authorizing this request will deactivate the previous deployment and reassign the worker to this site.`;
+                conflictSiteLbl.innerText = `${siteName}${siteCode}`;
+                conflictSubconLbl.innerText = subcon;
+                warningBanner.classList.remove('hidden');
+            }
+        }
+
+        function checkAndRenderHoConsole(req) {
+            const userRole = localStorage.getItem('role') || '';
+            const isHoRole = ['HO', 'ERP_TEAM', 'DEVELOPER'].includes(userRole);
+            const hoConsole = document.getElementById('hoReviewConsole');
+
+            // Show console when user has HO permissions and packet is pending HO or can be processed
+            if (isHoRole && req.status === 'Pending HO Approval') {
+                hoConsole.classList.remove('hidden');
+                const subconInput = document.getElementById('txt_ho_subcon_id');
+                if (subconInput && !subconInput.value.trim() && req.subcon_id) {
+                    subconInput.value = req.subcon_id;
+                }
+            } else {
+                hoConsole.classList.add('hidden');
+            }
+
+            const withdrawConsole = document.getElementById('withdrawRequestConsole');
+            if (withdrawConsole) {
+                const isSupplierRole = userRole === 'SUPPLIER';
+                const canWithdraw = (isHoRole && !['Rejected', 'Cancelled'].includes(req.status)) ||
+                                    (isSupplierRole && !['Approved', 'Rejected', 'Cancelled'].includes(req.status));
+                withdrawConsole.classList.toggle('hidden', !canWithdraw);
+            }
+        }
+
+        async function handleWithdrawRequest() {
+            const commentInput = document.getElementById('txt_withdraw_comment');
+            const comment = commentInput ? commentInput.value.trim() : '';
+            if (!comment) {
+                alert('Please enter a withdrawal reason or comment before withdrawing.');
+                if (commentInput) commentInput.focus();
+                return;
+            }
+            if (!confirm('Are you sure you want to withdraw and cancel this mobilization application?')) {
+                return;
+            }
+
+            try {
+                const res = await fetch(`/mobilization/drop-request/${activeRequestId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${activeToken}`
+                    },
+                    body: JSON.stringify({ comment })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Withdrawal failed.');
+                alert('Application withdrawn successfully!');
+                await initializeRequestDetailedConsole();
+            } catch (err) {
+                alert('Withdraw Error: ' + err.message);
+            }
+        }
+
+        async function handleAutoGenerateSubconId() {
+            const btn = document.getElementById('btn_auto_generate_subcon_id');
+            const input = document.getElementById('txt_ho_subcon_id');
+            const feedback = document.getElementById('subcon_gen_feedback');
+
+            btn.disabled = true;
+            btn.innerHTML = `<span>⏳ Generating...</span>`;
+
+            try {
+                const res = await fetch(`/admin-review/generate-subcon-id/${activeRequestId}`, {
+                    method: 'GET',
+                    headers: { 'Authorization': `Bearer ${activeToken}` }
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Failed to auto-generate Subcon ID');
+
+                input.value = data.subcon_id;
+                feedback.innerText = `✓ Generated: ${data.subcon_id} (Site: ${data.site_code}, Year: ${data.year}, Seq: #${data.sequence})`;
+                feedback.classList.remove('hidden');
+
+                // Visual flash on input
+                input.classList.add('ring-2', 'ring-emerald-400');
+                setTimeout(() => input.classList.remove('ring-2', 'ring-emerald-400'), 2000);
+            } catch (err) {
+                alert("Error auto-generating Subcon ID: " + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<span>⚡ Auto-Generate Subcon ID</span>`;
+            }
+        }
+
+        async function handleHoDecision(decisionAction) {
+            const subconId = document.getElementById('txt_ho_subcon_id').value.trim();
+            const comment = document.getElementById('txt_ho_comment').value.trim() || 'Approved by Head Office Operations';
+
+            if (decisionAction === 'Approved' && !subconId) {
+                alert('Please enter or click "⚡ Auto-Generate Subcon ID" before authorizing this worker.');
+                document.getElementById('txt_ho_subcon_id').focus();
+                return;
+            }
+
+            if (!confirm(`Are you sure you want to record [${decisionAction}] for this worker mobilization packet?`)) {
+                return;
+            }
+
+            try {
+                const res = await fetch('/admin-review/ho-clearance', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${activeToken}`
+                    },
+                    body: JSON.stringify({
+                        requestId: activeRequestId,
+                        action: decisionAction,
+                        subcon_id: subconId,
+                        comment
+                    })
+                });
+
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Head office action failed.');
+
+                alert(`Head Office ${decisionAction} recorded successfully!`);
+                await initializeRequestDetailedConsole();
+            } catch (err) {
+                alert("HO Action Error: " + err.message);
+            }
+        }
+
+        function renderPrintableGatePass(req) {
+            const gatePassSection = document.getElementById('mobilizationGatePassSection');
+            const topPrintBtn = document.getElementById('btn_print_gate_pass_top');
+            
+            gatePassSection.classList.remove('hidden');
+            topPrintBtn.classList.remove('hidden');
+
+            const subconId = req.subcon_id || 'PENDING-ID';
+            const reqRef = req._id ? req._id.toString().slice(-6).toUpperCase() : '000000';
+            const issueDate = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
+            document.getElementById('gp_ref_code').innerText = `GP-${subconId}-${reqRef}`;
+            document.getElementById('gp_issue_date').innerText = issueDate;
+            document.getElementById('gp_name').innerText = req.employee_name || '--';
+            document.getElementById('gp_subcon_id').innerText = subconId;
+            document.getElementById('gp_civil_id').innerText = req.civil_id || '--';
+            document.getElementById('gp_nationality').innerText = req.nationality || '--';
+            document.getElementById('gp_dob').innerText = req.dob ? new Date(req.dob).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '--';
+            document.getElementById('gp_designation').innerText = req.designation_id ? req.designation_id.title : 'Expatriate Labor';
+            document.getElementById('gp_employer').innerText = req.sponsor_company || (req.sub_company_id && req.sub_company_id.supplier_name) || 'SAS Subcontractor Partner';
+            document.getElementById('gp_mobile').innerText = req.mobile_number || '--';
+
+            const siteName = req.target_site_id ? req.target_site_id.site_name.toUpperCase() : 'SAS SITE OPERATIONS';
+            const siteCode = req.target_site_id && req.target_site_id.site_code ? `[${req.target_site_id.site_code}]` : '';
+            const location = req.target_site_id ? req.target_site_id.location : 'Sultanate of Oman';
+            document.getElementById('gp_site').innerText = `${siteName} ${siteCode}`;
+            document.getElementById('gp_location').innerText = location;
+
+            let housingText = req.accommodation_type || 'Bed Pending Allocation';
+            if (req.room_number) {
+                housingText = `Room ${req.room_number} (${req.accommodation_type || 'Lodging'})`;
+            }
+            document.getElementById('gp_housing').innerText = housingText;
+
+            // Welder WQT stamp customization
+            const isWelder = req.designation_id && req.designation_id.title && req.designation_id.title.toLowerCase().includes('welder');
+            const wqtStatusEl = document.getElementById('gp_wqt_stamp_status');
+            const wqtNoteEl = document.getElementById('gp_wqt_stamp_note');
+            if (isWelder) {
+                wqtStatusEl.innerText = req.wqt_status === 'Approved' ? '✓ CERTIFIED' : 'PENDING';
+                wqtNoteEl.innerText = '6G Welder Tested';
+            } else {
+                wqtStatusEl.innerText = '✓ COMPLIANT';
+                wqtNoteEl.innerText = 'Trade Qualified / N/A';
+            }
         }
 
         function mapIndependentGateBadge(badgeId, textId, stateValue, noteText) {
@@ -212,26 +754,23 @@
                 
                 let logBadgeClass = 'bg-slate-800 text-slate-400 border-slate-700';
                 if (log.action === 'Submitted' || log.action === 'Resubmitted') logBadgeClass = 'bg-blue-500/10 text-blue-400 border-blue-500/20 font-bold';
-                else if (log.action === 'Approved' || log.action.includes('Room') || log.action.includes('Passed')) logBadgeClass = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 font-bold';
+                else if (log.action === 'Approved' || log.action.includes('Room') || log.action.includes('Passed') || log.action.includes('HO Approved')) logBadgeClass = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 font-bold';
                 else if (log.action.includes('Resubmit') || log.action === 'Cancelled' || log.action.includes('Rejected')) logBadgeClass = 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold';
 
                 const logTime = new Date(log.timestamp).toLocaleString('en-GB', { 
                     day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' 
                 });
                 
-                // 🌟 CRITICAL RE-ALIGNMENT FIX: Safe evaluation guards map strings and user object models cleanly!
                 let displayExecutorName = "System Portal";
                 let displayExecutorRole = "";
 
                 if (log.by_user) {
                     if (typeof log.by_user === 'object' && log.by_user !== null) {
-                        // 🌟 SUCCESS: Read the hydrated name and role properties fetched by the controller!
                         displayExecutorName = log.by_user.name || "System Portal";
                         displayExecutorRole = log.by_user.role ? `[${log.by_user.role}]` : "";
                     } else if (typeof log.by_user === 'string') {
                         const cleanUserStr = log.by_user.trim();
-                        // Safe check fallback rule if an ID fails to query cleanly or defaults to baseline string tracks
-                        if (mongoose.Types.ObjectId.isValid(cleanUserStr)) {
+                        if (cleanUserStr.length === 24 && /^[0-9a-fA-F]+$/.test(cleanUserStr)) {
                             displayExecutorName = `User ID: ${cleanUserStr.substring(0, 8)}...`;
                             displayExecutorRole = "[COORDINATOR]";
                         } else {

@@ -100,15 +100,15 @@ body.sas-dashboard {
   background: rgba(15, 23, 42, 0.72);
 }
 .sas-dashboard table.dashboard-table th:nth-child(1),
-.sas-dashboard table.dashboard-table td:nth-child(1) { width: 23%; }
+.sas-dashboard table.dashboard-table td:nth-child(1) { width: 20%; }
 .sas-dashboard table.dashboard-table th:nth-child(2),
-.sas-dashboard table.dashboard-table td:nth-child(2) { width: 22%; }
+.sas-dashboard table.dashboard-table td:nth-child(2) { width: 19%; }
 .sas-dashboard table.dashboard-table th:nth-child(3),
-.sas-dashboard table.dashboard-table td:nth-child(3) { width: 17%; }
+.sas-dashboard table.dashboard-table td:nth-child(3) { width: 16%; }
 .sas-dashboard table.dashboard-table th:nth-child(4),
-.sas-dashboard table.dashboard-table td:nth-child(4) { width: 23%; }
+.sas-dashboard table.dashboard-table td:nth-child(4) { width: 21%; }
 .sas-dashboard table.dashboard-table th:nth-child(5),
-.sas-dashboard table.dashboard-table td:nth-child(5) { width: 15%; }
+.sas-dashboard table.dashboard-table td:nth-child(5) { width: 24%; text-align: right; }
 .sas-dashboard table.dashboard-table tr:last-child td { border-bottom: 0; }
 .sas-dashboard table.dashboard-table tbody tr:hover { background: rgba(15, 23, 42, 0.55); }
 .sas-dashboard .dashboard-grid {

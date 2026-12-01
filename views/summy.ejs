@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SAS_SUBCON - Site Management</title>
+    <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
     <!-- 1. Local Fallback Static Stylesheet Link -->
     <link rel="stylesheet" href="/css/style.css">
     <!-- 2. CORRECTED Tailwind CSS Runtime Engine Script CDN -->
@@ -27,12 +28,17 @@
 
         <!-- Top Navigation Header: Spans 100% of top screen width -->
         <header class="bg-slate-950 border-b border-slate-800 px-6 py-4 flex justify-between items-center shadow-lg w-full shrink-0">
-            <div>
-                <h1 class="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                    <span>SAS_SUBCON</span>
-                    <span class="text-xs bg-emerald-500/20 text-emerald-400 font-bold px-2 py-0.5 rounded border border-emerald-500/30">Hub Portal</span>
-                </h1>
-                <p class="text-xs text-slate-400 font-medium mt-0.5">Physical Infrastructure & Project Locations</p>
+            <div class="flex items-center gap-3">
+                <a href="/user/dashboard-view" class="sas-nav-logo-badge" title="SEEH AL SARYA Engineering LLC" data-company-brand="true">
+                    <img src="/images/sas-subcon-logo.svg" alt="SAS Logo" class="sas-nav-logo-img">
+                </a>
+                <div>
+                    <h1 class="text-2xl font-black tracking-tight text-white flex items-center gap-2">
+                        <span>SAS_SUBCON</span>
+                        <span class="text-xs bg-emerald-500/20 text-emerald-400 font-bold px-2 py-0.5 rounded border border-emerald-500/30">Hub Portal</span>
+                    </h1>
+                    <p class="text-xs text-slate-400 font-medium mt-0.5">Physical Infrastructure & Project Locations</p>
+                </div>
             </div>
             <a href="/user/dashboard-view" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-4 py-2 rounded-xl transition border border-slate-700">
                 Back to Dashboard

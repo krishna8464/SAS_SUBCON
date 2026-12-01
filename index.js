@@ -6,16 +6,24 @@ const { Supplierroute } = require("./routes/suppliers_route");
 const { Designationroute } = require("./routes/designation_route");
 const { Mobilizationroute } = require("./routes/mobilization_route");
 const { AdminReviewRoute } = require("./routes/admin_review_route");
+const { startDocumentRetentionService } = require("./utils/document_purger");
+const mongoose = require("mongoose");
 
 require("dotenv").config();
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const path = require("path");
 const { logger } = require("./middleware/logger");
-const { errorHandler } = require("./middleware/errorhandler"); // Keep import here
+const { errorHandler } = require("./middleware/errorhandler");
+
+const http = require("http");
+const { initSocketIO } = require("./utils/socket_service");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 9002;
+const server = http.createServer(app);
+const io = initSocketIO(server);
+app.set("io", io);
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -24,7 +32,55 @@ app.use(cookieParser());
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 app.use(express.static(path.join(__dirname, "public")));
+app.get("/favicon.ico", (req, res) => {
+    res.setHeader("Content-Type", "image/svg+xml");
+    res.sendFile(path.join(__dirname, "public", "images", "sas-subcon-favicon.svg"));
+});
 app.use(cors({ origin: "*" }));
+
+// Health check endpoint
+app.get("/health", async (req, res) => {
+    try {
+        const dbState = mongoose.connection.readyState; // 0=disconnected, 1=connected, 2=connecting, 3=disconnecting
+        const isDbConnected = dbState === 1;
+        
+        // Check GridFS bucket accessibility
+        let gridFsOk = false;
+        if (isDbConnected && mongoose.connection.db) {
+            try {
+                const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "workforce_docs" });
+                // Quick check - list files with limit 1
+                const cursor = bucket.find().limit(1);
+                await cursor.hasNext();
+                gridFsOk = true;
+            } catch (e) {
+                gridFsOk = false;
+            }
+        }
+
+        if (isDbConnected && gridFsOk) {
+            return res.status(200).json({ 
+                status: "healthy", 
+                timestamp: new Date().toISOString(),
+                mongodb: "connected",
+                gridfs: "accessible"
+            });
+        } else {
+            return res.status(503).json({ 
+                status: "degraded", 
+                timestamp: new Date().toISOString(),
+                mongodb: isDbConnected ? "connected" : "disconnected",
+                gridfs: gridFsOk ? "accessible" : "unavailable"
+            });
+        }
+    } catch (error) {
+        return res.status(503).json({ 
+            status: "unhealthy", 
+            timestamp: new Date().toISOString(),
+            error: error.message 
+        });
+    }
+});
 
 // Base Route Root
 app.get("/", async(req, res) => {
@@ -51,13 +107,21 @@ app.use(logger, (req, res) => {
 // 🌟 FIXED: MOUNTED ERROR HANDLER HERE AT THE ABSOLUTE BOTTOM TO WORK CORRECTLY
 app.use(errorHandler);
 
-app.listen(PORT, async () => {
-    try {
-        await connection;
-        console.log("server is connect to DB");
-        console.log(`server is connected to ${PORT}`);
-    } catch (error) {
-        console.log(error);
-        console.log("Not able to connect to DB");
-    }
-});
+if (process.env.NODE_ENV !== "test") {
+    server.listen(PORT, async () => {
+        try {
+            await connection;
+            console.log("server is connect to DB");
+            console.log(`server is connected to ${PORT}`);
+            
+            // Start durable document retention service (survives restarts via purgeScheduledAt)
+            startDocumentRetentionService();
+            console.log("Document retention sweep service started (runs hourly).");
+        } catch (error) {
+            console.log(error);
+            console.log("Not able to connect to DB");
+        }
+    });
+}
+
+module.exports = { app, server };

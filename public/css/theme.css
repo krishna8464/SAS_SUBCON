@@ -213,3 +213,7 @@
   background: var(--sas-rose-soft) !important;
   border-color: #fecdd3 !important;
 }
+
+.hidden, [hidden] {
+  display: none !important;
+}

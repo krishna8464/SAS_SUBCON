@@ -25,7 +25,8 @@ Userroute.get("/dashboard-view", authMiddleware, async (req, res) => {
     const role = req.user.role;
 
     if (role === 'SUPPLIER') return res.redirect('/mobilization/portal');
-    if (['SITE_MEDIC', 'SITE_HSE'].includes(role)) return res.redirect('/user/medic-dashboard');
+    if (role === 'SITE_MEDIC') return res.redirect('/admin-review/medic-deck');
+    if (role === 'SITE_HSE') return res.redirect('/admin-review/hse-deck');
     if (role === 'SITE_MANAGER') return res.redirect('/site/manage-sites');
     if (['HO', 'ERP_TEAM', 'DEVELOPER'].includes(role)) {
         const currentUser = await User.findById(req.user.id)
@@ -53,17 +54,20 @@ Userroute.get("/manage-users", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 
 });
 
 Userroute.get("/medic-dashboard", authMiddleware, authorizeRoles('SITE_MEDIC', 'SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER'), (req, res) => {
-    res.render("medic_dashboard");
+    if (req.user.role === 'SITE_HSE') return res.redirect('/admin-review/hse-deck');
+    res.render("medic_dashboard", { deck: "medic", role: req.user.role });
 });
 
 Userroute.get("/hse-dashboard", authMiddleware, authorizeRoles('SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER'), (req, res) => {
-    res.render("medic_dashboard");
+    res.render("hse_dashboard", { deck: "hse", role: req.user.role });
 });
+
+const { loginRateLimiter } = require("../middleware/rate_limiter");
 
 // 2. BACKEND REST DATA API TRANSACTION PIPELINE ENDPOINTS
 Userroute.get("/", welcometouser);
 Userroute.post("/register", createUser);
-Userroute.post("/login", loginUser);
+Userroute.post("/login", loginRateLimiter, loginUser);
 Userroute.put("/update", updateSupplierId);
 Userroute.post("/logout", authMiddleware, logoutUser);
 

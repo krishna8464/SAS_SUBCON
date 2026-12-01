@@ -2,7 +2,14 @@ const mongoose = require("mongoose");
 require("dotenv").config();
 
 const mongoUrl = process.env.MONGO_URL || process.env.Mongo_url || "mongodb://127.0.0.1:27017/sas_subcon";
-const connection = mongoose.connect(mongoUrl);
+const connection = mongoose.connect(mongoUrl, {
+    serverSelectionTimeoutMS: process.env.NODE_ENV === "test" ? 2000 : 10000
+}).catch(err => {
+    if (process.env.NODE_ENV !== "test") {
+        console.error("MongoDB Connection Notice:", err.message);
+    }
+    return null;
+});
 
 let gfsBucket;
 

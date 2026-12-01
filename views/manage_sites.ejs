@@ -3,12 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SAS_SUBCON - Site Management</title>
+    <title>SAS_SUBCON - Site Management & Personnel Roster</title>
+    <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
     <!-- 1. Local Fallback Static Stylesheet Link -->
     <link rel="stylesheet" href="/css/style.css">
     <script src="/js/auth_guard.js"></script>
     <!-- 2. CORRECTED Tailwind CSS Runtime Engine Script CDN -->
-    <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script><script src="https://cdn.tailwindcss.com"></script>
+    <script src="/js/professional_ui.js"></script>
+    <link rel="stylesheet" href="/css/theme.css">
+    <link rel="stylesheet" href="/css/company_brand.css">
+    <script src="/js/theme_manager.js"></script>
+    <script src="/js/company_brand.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -24,21 +30,25 @@
 <body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased">
 
     <!-- Place this absolute block at the absolute top of your <body> tag wrapper in all 3 files -->
-<div id="statusBox" class="hidden fixed top-6 left-1/2 -translate-x-1/2 z-50 p-4 rounded-xl text-xs font-black uppercase tracking-widest text-center shadow-2xl border transition-all duration-300 transform scale-95 opacity-0 duration-300" style="min-width: 22rem; pointer-events: none;"></div>
+    <div id="statusBox" class="hidden fixed top-6 left-1/2 -translate-x-1/2 z-50 p-4 rounded-xl text-xs font-black uppercase tracking-widest text-center shadow-2xl border transition-all duration-300 transform scale-95 opacity-0" style="min-width: 22rem; pointer-events: none;"></div>
 
-
-    <!-- OVER-RIDE WRAPPER: Forces everything to flow top-to-bottom, breaking the bad CSS rule -->
+    <!-- OVER-RIDE WRAPPER: Forces everything to flow top-to-bottom -->
     <div class="flex flex-col w-full min-h-screen items-stretch justify-start">
 
         <!-- Top Navigation Header: Spans 100% of top screen width -->
         <header class="bg-slate-950 border-b border-slate-800 px-6 py-4 shadow-lg w-full shrink-0">
             <div class="max-w-7xl mx-auto flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                    <h1 class="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                        <span>SAS_SUBCON</span>
-                        <span class="text-xs bg-emerald-500/20 text-emerald-400 font-bold px-2 py-0.5 rounded border border-emerald-500/30">Hub Portal</span>
-                    </h1>
-                    <p class="text-xs text-slate-400 font-medium mt-0.5">Physical Infrastructure & Project Locations</p>
+                <div class="flex items-center gap-3">
+                    <a href="/user/dashboard-view" class="sas-nav-logo-badge" title="SEEH AL SARYA Engineering LLC" data-company-brand="true">
+                        <img src="/images/sas-subcon-logo.svg" alt="SAS Logo" class="sas-nav-logo-img">
+                    </a>
+                    <div>
+                        <h1 class="text-2xl font-black tracking-tight text-white flex items-center gap-2">
+                            <span>SAS_SUBCON</span>
+                            <span class="text-xs bg-emerald-500/20 text-emerald-400 font-bold px-2 py-0.5 rounded border border-emerald-500/30">Hub Portal</span>
+                        </h1>
+                        <p class="text-xs text-slate-400 font-medium mt-0.5">Physical Infrastructure, Locations & Active Personnel Roster</p>
+                    </div>
                 </div>
 
                 <nav class="flex flex-wrap items-center gap-2">
@@ -50,131 +60,315 @@
                 </nav>
             </div>
         </header>
-        <!-- Main Content Area: Aligns Form and Table Side-by-Side underneath header -->
-        <main class="max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1">
+
+        <!-- VIEW MODE SWITCHER TABS: Physical Sites vs Active Personnel Roster -->
+        <div class="max-w-7xl w-full mx-auto px-4 md:px-6 pt-6 pb-2">
+            <div class="flex items-center gap-3 border-b border-slate-800 pb-3 flex-wrap">
+                <button type="button" id="tabSitesBtn" onclick="switchViewTab('sites')" class="flex items-center gap-2 px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition bg-emerald-600 text-white shadow-lg shadow-emerald-900/40">
+                    <span>🏗️ Operational Sites Infrastructure</span>
+                </button>
+                <button type="button" id="tabRosterBtn" onclick="switchViewTab('roster')" class="flex items-center gap-2 px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition bg-slate-900 text-slate-400 hover:text-white border border-slate-800">
+                    <span>👷‍♂️ Active Personnel Roster & Dehire Desk</span>
+                    <span id="badgeActiveRosterCount" class="bg-slate-800 text-emerald-400 px-2 py-0.5 rounded-full text-[10px] font-mono">0</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Content Area -->
+        <main class="max-w-7xl w-full mx-auto p-4 md:p-6 flex flex-col flex-1 space-y-6">
             
-            
-            <!-- LEFT PANEL: Operational Hub Configuration Input Form -->
-            <section class="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl h-fit">
-                <div class="mb-5">
-                    <h3 id="formTitle" class="text-lg font-black text-white flex items-center gap-2">🏗️ Provision Operational Site</h3>
-                    <p class="text-xs text-slate-400 mt-1">Configure workspace parameters and master deployment locations.</p>
+            <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+            <!-- SECTION 1: PHYSICAL OPERATIONAL SITES INFRASTRUCTURE VIEW -->
+            <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+            <div id="sitesViewSection" class="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full">
+                <!-- LEFT PANEL: Operational Hub Configuration Input Form -->
+                <section class="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl h-fit">
+                    <div class="mb-5">
+                        <h3 id="formTitle" class="text-lg font-black text-white flex items-center gap-2">🏗️ Provision Operational Site</h3>
+                        <p class="text-xs text-slate-400 mt-1">Configure workspace parameters and master deployment locations.</p>
+                    </div>
+
+                    <form id="siteForm" class="space-y-4">
+                        <input type="hidden" id="siteId" value="">
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Functional Site Code</label>
+                            <input type="text" id="siteCode" required 
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-bold text-white uppercase focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition"
+                                placeholder="e.g., FHD, YBL, FHD_PDO">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Full Descriptive Site Name</label>
+                            <input type="text" id="siteName" required 
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-medium text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition"
+                                placeholder="e.g., Fahud Maintenance Camp">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Geographical Location (Oman Region)</label>
+                            <input type="text" id="location" required 
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-medium text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition"
+                                placeholder="e.g., Fahud, Oman">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Deployment Framework Status</label>
+                            <select id="status" 
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-medium text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition">
+                                <option value="Active">Active</option>
+                                <option value="Inactive">Inactive</option>
+                            </select>
+                        </div>
+
+                        <div class="flex gap-3 pt-2">
+                            <button type="submit" id="submitBtn" 
+                                class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10">
+                                Register Site
+                            </button>
+                            <button type="button" id="cancelEditBtn" 
+                                class="hidden bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition border border-slate-700">
+                                Cancel
+                            </button>
+                        </div>
+                    </form>
+                </section>
+
+                <!-- RIGHT PANEL: Live Operational Hub Directory Table & Search Field Area -->
+                <section class="lg:col-span-2 space-y-4 flex flex-col min-h-[500px] h-auto bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl">
+                    <!-- Live Active Filter Search Bar -->
+                    <div class="w-full bg-slate-950 p-4 rounded-2xl border border-slate-800 shadow-xl flex flex-row items-center justify-between gap-3 flex-wrap">
+                        <!-- Left aligned search input field -->
+                        <div class="relative w-full md:max-w-xs shrink-0">
+                            <input type="text" id="searchInput" 
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-sm font-medium text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition"
+                                placeholder="Search by code, descriptive name, or region...">
+                            <span class="absolute left-3.5 top-3.5 text-slate-500 text-xs">🔍</span>
+                        </div>
+
+                        <!-- Centered tabs -->
+                        <div class="p-1 rounded-xl border border-slate-800 shrink-0 select-none bg-slate-900 flex gap-1">
+                            <button type="button" id="filterActiveBtn" onclick="setStatusFilter('Active')"
+                                class="px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-150 bg-emerald-600 text-white shadow">
+                                Active
+                            </button>
+                            <button type="button" id="filterInactiveBtn" onclick="setStatusFilter('Inactive')"
+                                class="px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-150 text-slate-400 hover:text-slate-200">
+                                Inactive
+                            </button>
+                        </div>
+
+                        <!-- Counter badge -->
+                        <div class="text-xs text-slate-400 font-semibold bg-slate-900 px-3 py-2 rounded-lg border border-slate-800 tracking-wide shrink-0">
+                            Filtered Locations: <span id="recordCount" class="text-emerald-400 font-black">0</span>
+                        </div>
+                    </div>
+
+                    <!-- Dynamic Table Grid Output Content Layer Container -->
+                    <div class="bg-slate-950 rounded-2xl border border-slate-800 shadow-xl flex-1 overflow-hidden flex flex-col">
+                        <div class="overflow-x-auto flex-1">
+                            <table class="w-full text-left border-collapse min-w-[600px]">
+                                <thead>
+                                    <tr class="border-b border-slate-800 bg-slate-900/50 text-slate-400 font-bold uppercase text-[10px] tracking-wider sticky top-0 z-10">
+                                        <th class="px-6 py-4">Site Code</th>
+                                        <th class="px-6 py-4">Descriptive Name</th>
+                                        <th class="px-6 py-4">Oman Region / Location</th>
+                                        <th class="px-6 py-4">Status</th>
+                                        <th class="px-6 py-4 text-right">Actions Pipeline</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="siteTableBody" class="divide-y divide-slate-800/60 text-sm font-medium text-slate-300">
+                                    <!-- Javascript data inject loop -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+            <!-- SECTION 2: ACTIVE PERSONNEL ROSTER & DEHIRE DESK VIEW -->
+            <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+            <div id="rosterViewSection" class="hidden flex-col space-y-6 w-full">
+                <!-- Search and Filter Bar -->
+                <div class="w-full bg-slate-950 p-5 rounded-2xl border border-slate-800 shadow-xl space-y-4">
+                    <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+                        <!-- Search by Civil ID or Subcon ID -->
+                        <div class="relative flex-1">
+                            <input type="text" id="workerSearchInput" 
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl pl-10 pr-10 py-3 text-sm font-medium text-white placeholder-slate-500 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition font-mono"
+                                placeholder="Search active workers by Civil ID or Subcon ID (e.g., 12345678 or SAS-OB01-2026-0001)...">
+                            <span class="absolute left-3.5 top-3.5 text-slate-500 text-sm">🔍</span>
+                            <button type="button" onclick="clearWorkerSearch()" id="clearWorkerSearchBtn" class="hidden absolute right-3 top-3 text-slate-400 hover:text-white text-xs font-bold px-1.5 py-0.5 rounded bg-slate-800">✕</button>
+                        </div>
+
+                        <!-- Site Selector Dropdown -->
+                        <div class="shrink-0">
+                            <select id="workerSiteFilter" onchange="loadActiveWorkers()" class="w-full lg:w-56 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-xs font-bold text-slate-200 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition">
+                                <option value="">All Operational Sites</option>
+                            </select>
+                        </div>
+
+                        <!-- Status Filter Tabs: Active vs Dehired vs All -->
+                        <div class="p-1 rounded-xl border border-slate-800 shrink-0 select-none bg-slate-900 flex gap-1">
+                            <button type="button" id="filterWorkerActiveBtn" onclick="setWorkerStatusFilter('Active')" class="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition bg-emerald-600 text-white shadow">Active</button>
+                            <button type="button" id="filterWorkerDehiredBtn" onclick="setWorkerStatusFilter('Dehired')" class="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200">Dehired</button>
+                            <button type="button" id="filterWorkerAllBtn" onclick="setWorkerStatusFilter('All')" class="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200">All</button>
+                        </div>
+
+                        <!-- Total Counter -->
+                        <div class="text-xs text-slate-400 font-semibold bg-slate-900 px-4 py-3 rounded-xl border border-slate-800 tracking-wide shrink-0">
+                            Personnel Count: <span id="workerRecordCount" class="text-emerald-400 font-black">0</span>
+                        </div>
+                    </div>
                 </div>
 
-                <form id="siteForm" class="space-y-4">
-                    <input type="hidden" id="siteId" value="">
-
-                    <div>
-                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Functional Site Code</label>
-                        <input type="text" id="siteCode" required 
-                            class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-bold text-white uppercase focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition"
-                            placeholder="e.g., FHD, YBL, FHD_PDO">
+                <!-- Active Workforce Roster Table -->
+                <div class="bg-slate-950 rounded-2xl border border-slate-800 shadow-xl overflow-hidden flex flex-col flex-1">
+                    <div class="overflow-x-auto flex-1">
+                        <table class="w-full text-left border-collapse min-w-[900px]">
+                            <thead>
+                                <tr class="border-b border-slate-800 bg-slate-900/60 text-slate-400 font-bold uppercase text-[10px] tracking-wider sticky top-0 z-10">
+                                    <th class="px-6 py-4">Subcon ID</th>
+                                    <th class="px-6 py-4">Civil ID</th>
+                                    <th class="px-6 py-4">Worker Profile</th>
+                                    <th class="px-6 py-4">Deployed Worksite</th>
+                                    <th class="px-6 py-4">Supplier / Lodging</th>
+                                    <th class="px-6 py-4">Employment Status</th>
+                                    <th class="px-6 py-4 text-right">Actions Pipeline</th>
+                                </tr>
+                            </thead>
+                            <tbody id="workerTableBody" class="divide-y divide-slate-800/60 text-sm font-medium text-slate-300">
+                                <!-- Populated dynamically by JavaScript -->
+                            </tbody>
+                        </table>
                     </div>
-
-                    <div>
-                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Full Descriptive Site Name</label>
-                        <input type="text" id="siteName" required 
-                            class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-medium text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition"
-                            placeholder="e.g., Fahud Maintenance Camp">
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Geographical Location (Oman Region)</label>
-                        <input type="text" id="location" required 
-                            class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-medium text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition"
-                            placeholder="e.g., Fahud, Oman">
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Deployment Framework Status</label>
-                        <select id="status" 
-                            class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-medium text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition">
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                        </select>
-                    </div>
-
-                    <div class="flex gap-3 pt-2">
-                        <button type="submit" id="submitBtn" 
-                            class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10">
-                            Register Site
-                        </button>
-                        <button type="button" id="cancelEditBtn" 
-                            class="hidden bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition border border-slate-700">
-                            Cancel
-                        </button>
-                    </div>
-                </form>
-            </section>
-
-           <!-- RIGHT PANEL: Live Operational Hub Directory Table & Search Field Area -->
-            <section class="lg:col-span-2 space-y-4 flex flex-col min-h-[500px] h-auto bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl">
-     
-     <!-- Live Active Filter Search Bar -->
-     <div class="w-full bg-slate-950 p-4 rounded-2xl border border-slate-800 shadow-xl" style="display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 12px !important; flex-wrap: wrap !important;">
-    
-    <!-- 1. Left aligned search input field layout slot -->
-    <div class="relative w-full md:max-w-xs shrink-0" style="display: block !important; margin: 0 !important;">
-        <input type="text" id="searchInput" 
-            class="w-full bg-slate-900 border border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-sm font-medium text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition"
-            placeholder="Search by code, descriptive name, or region...">
-        <span class="absolute left-3.5 top-3.5 text-slate-500 text-xs">🔍</span>
-    </div>
-
-    <!-- 2. Centered alignment for row tab segment buttons sliders switches -->
-    <div class="p-1 rounded-xl border border-slate-800 shrink-0 select-none bg-slate-900" style="display: flex !important; flex-direction: row !important; gap: 4px !important; margin: 0 !important;">
-        <button type="button" id="filterActiveBtn" onclick="setStatusFilter('Active')"
-            class="px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-150 bg-emerald-600 text-white shadow">
-            Active
-        </button>
-        <button type="button" id="filterInactiveBtn" onclick="setStatusFilter('Inactive')"
-            class="px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-150 text-slate-400 hover:text-slate-200">
-            Inactive
-        </button>
-    </div>
-
-    <!-- 3. Right aligned active records counter badge statistics card -->
-    <div class="text-xs text-slate-400 font-semibold bg-slate-900 px-3 py-2 rounded-lg border border-slate-800 tracking-wide shrink-0" style="display: block !important; margin: 0 !important;">
-        Filtered Locations: <span id="recordCount" class="text-emerald-400 font-black">0</span>
-    </div>
-</div>
-
-     <!-- Dynamic Table Grid Output Content Layer Container -->
-     <div class="bg-slate-950 rounded-2xl border border-slate-800 shadow-xl flex-1 overflow-hidden flex flex-col">
-         <div class="overflow-x-auto flex-1">
-             <table class="w-full text-left border-collapse min-w-[600px]">
-                 <thead>
-                     <tr class="border-b border-slate-800 bg-slate-900/50 text-slate-400 font-bold uppercase text-[10px] tracking-wider sticky top-0 z-10">
-                         <th class="px-6 py-4">Site Code</th>
-                         <th class="px-6 py-4">Descriptive Name</th>
-                         <th class="px-6 py-4">Oman Region / Location</th>
-                         <th class="px-6 py-4">Status</th>
-                         <th class="px-6 py-4 text-right">Actions Pipeline</th>
-                     </tr>
-                 </thead>
-                 <tbody id="siteTableBody" class="divide-y divide-slate-800/60 text-sm font-medium text-slate-300">
-                     <!-- Javascript data inject loop -->
-                 </tbody>
-             </table>
-         </div>
-     </div>
-            </section>
+                </div>
+            </div>
 
         </main>
     </div> <!-- Closes global over-ride flex wrapper layout -->
-    <!-- Script Pipeline: Fully handles data orchestration with your backend APIs -->
+
+    <!-- DEHIRE CONFIRMATION MODAL -->
+    <div id="dehireModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-lg w-full shadow-2xl space-y-5">
+            <div class="flex justify-between items-start border-b border-slate-800 pb-3">
+                <div class="flex items-center gap-2">
+                    <span class="p-1.5 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-lg text-lg">⚠️</span>
+                    <div>
+                        <h3 class="text-base font-black uppercase tracking-wider text-white">Dehire Subcontractor Worker</h3>
+                        <p class="text-[11px] text-slate-400 font-medium">Demobilize and revoke active site allocation privileges</p>
+                    </div>
+                </div>
+                <button onclick="closeDehireModal()" class="text-slate-500 hover:text-white text-lg font-bold">✕</button>
+            </div>
+
+            <!-- Worker Identity Summary Box -->
+            <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs">
+                <div class="grid grid-cols-2 gap-2">
+                    <div><span class="text-slate-500 uppercase text-[10px] block font-bold">Worker Name:</span> <span id="modalWorkerName" class="font-bold text-white uppercase">--</span></div>
+                    <div><span class="text-slate-500 uppercase text-[10px] block font-bold">Subcon ID:</span> <span id="modalSubconId" class="font-mono font-black text-emerald-400">--</span></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div><span class="text-slate-500 uppercase text-[10px] block font-bold">Civil ID:</span> <span id="modalCivilId" class="font-mono font-bold text-slate-300">--</span></div>
+                    <div><span class="text-slate-500 uppercase text-[10px] block font-bold">Current Worksite:</span> <span id="modalSiteName" class="font-bold text-slate-300">--</span></div>
+                </div>
+            </div>
+
+            <!-- Dehire Reason Field -->
+            <div class="space-y-2">
+                <label class="text-xs font-bold uppercase tracking-wider text-slate-300 block">Dehire / Demobilization Reason <span class="text-rose-400">*</span></label>
+                <textarea id="dehireReasonInput" rows="3" required
+                    class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none transition"
+                    placeholder="State the official operational reason for dehiring this worker (mandatory for audit compliance)..."></textarea>
+                
+                <!-- Quick Preset Chips -->
+                <div class="space-y-1">
+                    <span class="text-[10px] font-bold text-slate-500 uppercase block">Quick Select Presets:</span>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" onclick="selectDehirePreset('Project Contract Completed')" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-1 rounded-lg border border-slate-700 transition">Contract Completed</button>
+                        <button type="button" onclick="selectDehirePreset('Site Demobilization Scheduled')" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-1 rounded-lg border border-slate-700 transition">Demobilized</button>
+                        <button type="button" onclick="selectDehirePreset('Project Scope Finished')" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-1 rounded-lg border border-slate-700 transition">Scope Finished</button>
+                        <button type="button" onclick="selectDehirePreset('Medical Fitness Inaptitude')" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-1 rounded-lg border border-slate-700 transition">Medical Exit</button>
+                        <button type="button" onclick="selectDehirePreset('Voluntary Subcontractor Withdrawal')" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-1 rounded-lg border border-slate-700 transition">Voluntary Exit</button>
+                        <button type="button" onclick="selectDehirePreset('Disciplinary / Site Bar')" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-rose-300 px-2 py-1 rounded-lg border border-rose-500/30 transition">Disciplinary</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+                <button type="button" onclick="closeDehireModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition border border-slate-700">Cancel</button>
+                <button type="button" id="confirmDehireBtn" onclick="submitWorkerDehire()" class="bg-rose-600 hover:bg-rose-500 text-white font-black text-xs uppercase tracking-wider px-5 py-2.5 rounded-xl transition shadow-lg shadow-rose-900/40 flex items-center gap-2">
+                    <span>Confirm & Dehire Worker</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- WORKER AUDIT HISTORY MODAL -->
+    <div id="workerAuditModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-xl w-full shadow-2xl space-y-4">
+            <div class="flex justify-between items-start border-b border-slate-800 pb-3">
+                <div>
+                    <h3 class="text-base font-black uppercase tracking-wider text-white">Worker Lifecycle Audit History</h3>
+                    <p id="auditModalSubtitle" class="text-[11px] text-slate-400 font-mono mt-0.5">--</p>
+                </div>
+                <button onclick="closeAuditModal()" class="text-slate-500 hover:text-white text-lg font-bold">✕</button>
+            </div>
+            <div id="auditTimelineContainer" class="space-y-3 max-h-[350px] overflow-y-auto pr-1">
+                <!-- Dynamically populated -->
+            </div>
+            <div class="flex justify-end pt-2 border-t border-slate-800">
+                <button type="button" onclick="closeAuditModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase tracking-wider px-4 py-2 rounded-xl transition border border-slate-700">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Pipeline: Fully handles data orchestration with backend APIs -->
     <script>
         const token = localStorage.getItem('token');
+        const userRole = localStorage.getItem('role') || '';
         let allSites = [];
+        let allWorkers = [];
         
-        // GLOBAL STATE TRACKER: Sets visibility defaults to Active rows upon load
+        // Global state trackers
         let currentStatusFilter = 'Active';
+        let currentWorkerStatusFilter = 'Active';
+        let currentActiveTab = 'sites';
+        let activeDehireWorkerId = null;
 
         if (!token) { 
             window.location.href = "/user/login-page"; 
         }
 
-        // READ: Background data synchronization fetch query from your Express layer
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // TAB SWITCHING ORCHESTRATOR
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function switchViewTab(tab) {
+            currentActiveTab = tab;
+            const sitesSection = document.getElementById('sitesViewSection');
+            const rosterSection = document.getElementById('rosterViewSection');
+            const tabSitesBtn = document.getElementById('tabSitesBtn');
+            const tabRosterBtn = document.getElementById('tabRosterBtn');
+
+            if (tab === 'sites') {
+                sitesSection.classList.remove('hidden');
+                rosterSection.classList.add('hidden');
+                tabSitesBtn.className = "flex items-center gap-2 px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition bg-emerald-600 text-white shadow-lg shadow-emerald-900/40";
+                tabRosterBtn.className = "flex items-center gap-2 px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition bg-slate-900 text-slate-400 hover:text-white border border-slate-800";
+            } else {
+                sitesSection.classList.add('hidden');
+                rosterSection.classList.remove('hidden');
+                rosterSection.classList.add('flex');
+                tabSitesBtn.className = "flex items-center gap-2 px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition bg-slate-900 text-slate-400 hover:text-white border border-slate-800";
+                tabRosterBtn.className = "flex items-center gap-2 px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition bg-emerald-600 text-white shadow-lg shadow-emerald-900/40";
+                loadActiveWorkers();
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // SECTION 1: PHYSICAL SITES CONTROLLER LOGIC
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         async function loadSites() {
             try {
                 const res = await fetch('/site/all', {
@@ -185,6 +379,9 @@
                 if (!res.ok) throw new Error(data.message);
                 allSites = data.sites || [];
                 
+                // Populate Site dropdown inside Roster filter
+                populateWorkerSiteFilterDropdown();
+
                 // Fire unified filter mapping routines
                 applyGlobalFilters();
             } catch (err) { 
@@ -192,31 +389,35 @@
             }
         }
 
-        // UNIFIED FILTER DATA CORE: Cross-references search bars and tabs together cleanly
+        function populateWorkerSiteFilterDropdown() {
+            const dropdown = document.getElementById('workerSiteFilter');
+            if (!dropdown) return;
+            const currentVal = dropdown.value;
+            dropdown.innerHTML = '<option value="">All Operational Sites</option>';
+            allSites.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s._id;
+                opt.text = `${s.site_code} - ${s.site_name}`;
+                if (opt.value === currentVal) opt.selected = true;
+                dropdown.appendChild(opt);
+            });
+        }
+
         function applyGlobalFilters() {
             const searchVal = document.getElementById('searchInput').value.toLowerCase().trim();
-            
             const filteredDataset = allSites.filter(site => {
-                // Parameter Check A: Evaluates matching tab state segments (Active vs Inactive)
                 const matchesStatus = site.status === currentStatusFilter;
-                
-                // Parameter Check B: Evaluates matching search keywords inside strings
                 const matchesSearch = 
-                    site.site_code.toLowerCase().includes(searchVal) || 
-                    site.site_name.toLowerCase().includes(searchVal) || 
-                    site.location.toLowerCase().includes(searchVal);
-                
+                    (site.site_code && site.site_code.toLowerCase().includes(searchVal)) || 
+                    (site.site_name && site.site_name.toLowerCase().includes(searchVal)) || 
+                    (site.location && site.location.toLowerCase().includes(searchVal));
                 return matchesStatus && matchesSearch;
             });
-
-            // Hand computed data array directly over to table renderer block
             renderTable(filteredDataset);
         }
 
-        // TAB SLIDER SLOTS: Toggles visual background class properties across your tab deck
         function setStatusFilter(statusType) {
             currentStatusFilter = statusType;
-            
             const activeBtn = document.getElementById('filterActiveBtn');
             const inactiveBtn = document.getElementById('filterInactiveBtn');
 
@@ -227,15 +428,11 @@
                 activeBtn.className = "px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-150 text-slate-400 hover:text-slate-200";
                 inactiveBtn.className = "px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-150 bg-rose-600 text-white shadow";
             }
-
-            // Instantly repaint database rows to match selected tab
             applyGlobalFilters();
         }
-         // HTML GRAPHIC DATA MATRIX: Paints arrays directly into table rows
+
         function renderTable(arr) {
             const tbody = document.getElementById('siteTableBody');
-            
-            // Updates counter total badge dynamically matching data constraints
             document.getElementById('recordCount').innerText = arr.length;
             tbody.innerHTML = '';
 
@@ -253,7 +450,6 @@
                     ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
                     : 'bg-rose-500/10 text-rose-400 border-rose-500/20';
                 
-                // DYNAMIC TEXT LABELS SWAP: Configures text and styling dynamically based on model indexes
                 const actionButtonText = isSiteActive ? 'Deactivate' : 'Activate';
                 const actionButtonColorClass = isSiteActive 
                     ? 'bg-rose-600/10 text-rose-400 border border-rose-500/10 hover:bg-rose-600 hover:text-white' 
@@ -280,7 +476,6 @@
             });
         }
 
-        // CREATE & UPDATE: Dispatches database form data payloads directly to Express endpoints
         document.getElementById('siteForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const id = document.getElementById('siteId').value;
@@ -299,10 +494,12 @@
                 });
                 if (!res.ok) { const data = await res.json(); throw new Error(data.message); }
                 showAlert(isEdit ? "Site configuration parameters modified!" : "Operational site created successfully!", 'success');
-                resetForm(); loadSites();
+                resetForm(); 
+                loadSites();
             } catch (err) { showAlert(err.message, 'error'); }
         });
-         function populateEdit(id) {
+
+        function populateEdit(id) {
             const site = allSites.find(s => s._id === id);
             if (!site) return;
             document.getElementById('siteId').value = site._id;
@@ -317,7 +514,6 @@
             document.getElementById('cancelEditBtn').classList.remove('hidden');
         }
 
-        // INTELLIGENT BINARY TOGGLE PIPELINE: Flips records between Active/Inactive states seamlessly
         async function deactivateSite(id) {
             const confirmed = await openProfessionalConfirm("Are you sure you want to alter this operational hub deployment status indicator?", "Change Site Status");
             if (!confirmed) return;
@@ -326,14 +522,12 @@
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.message);
                 showAlert(data.message || "Status execution successfully completed.", 'success'); 
-                loadSites(); // Re-sync data entries
+                loadSites();
             } catch (err) { showAlert(err.message, 'error'); }
         }
 
-        // Binds text inputs dynamically down to the master core pipeline calculations
         document.getElementById('searchInput').addEventListener('input', applyGlobalFilters);
 
-        // FORM SANITIZER UTILITIES
         function resetForm() {
             document.getElementById('siteForm').reset();
             document.getElementById('siteId').value = "";
@@ -346,46 +540,296 @@
 
         document.getElementById('cancelEditBtn').addEventListener('click', resetForm);
 
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // SECTION 2: ACTIVE PERSONNEL ROSTER & DEHIRE DESK CONTROLLER LOGIC
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        async function loadActiveWorkers() {
+            const searchVal = document.getElementById('workerSearchInput').value.trim();
+            const siteFilter = document.getElementById('workerSiteFilter').value;
+            const clearBtn = document.getElementById('clearWorkerSearchBtn');
+            if (clearBtn) clearBtn.classList.toggle('hidden', !searchVal);
+
+            try {
+                const url = new URL('/site/workers/active', window.location.origin);
+                if (searchVal) url.searchParams.set('q', searchVal);
+                if (siteFilter) url.searchParams.set('site_id', siteFilter);
+                if (currentWorkerStatusFilter) url.searchParams.set('status', currentWorkerStatusFilter);
+
+                const res = await fetch(url.toString(), {
+                    method: 'GET',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Error fetching worker records');
+
+                allWorkers = data.workers || [];
+                document.getElementById('workerRecordCount').innerText = allWorkers.length;
+                document.getElementById('badgeActiveRosterCount').innerText = allWorkers.filter(w => w.employment_status === 'Active').length;
+
+                renderWorkerTable(allWorkers);
+            } catch (err) {
+                showAlert(err.message, 'error');
+            }
+        }
+
+        function setWorkerStatusFilter(status) {
+            currentWorkerStatusFilter = status;
+            const btnActive = document.getElementById('filterWorkerActiveBtn');
+            const btnDehired = document.getElementById('filterWorkerDehiredBtn');
+            const btnAll = document.getElementById('filterWorkerAllBtn');
+
+            [btnActive, btnDehired, btnAll].forEach(btn => {
+                btn.className = "px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200";
+            });
+
+            if (status === 'Active') {
+                btnActive.className = "px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition bg-emerald-600 text-white shadow";
+            } else if (status === 'Dehired') {
+                btnDehired.className = "px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition bg-rose-600 text-white shadow";
+            } else {
+                btnAll.className = "px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition bg-blue-600 text-white shadow";
+            }
+
+            loadActiveWorkers();
+        }
+
+        function clearWorkerSearch() {
+            document.getElementById('workerSearchInput').value = '';
+            document.getElementById('clearWorkerSearchBtn').classList.add('hidden');
+            loadActiveWorkers();
+        }
+
+        // Debounce search input
+        let workerSearchTimeout = null;
+        document.getElementById('workerSearchInput').addEventListener('input', () => {
+            clearTimeout(workerSearchTimeout);
+            workerSearchTimeout = setTimeout(() => {
+                loadActiveWorkers();
+            }, 300);
+        });
+
+        function renderWorkerTable(workers) {
+            const tbody = document.getElementById('workerTableBody');
+            tbody.innerHTML = '';
+
+            if (workers.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-6 py-12 text-center text-slate-500 italic">No subcontractor personnel found matching the query constraints.</td></tr>`;
+                return;
+            }
+
+            workers.forEach(w => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-900/30 border-b border-slate-800/40 text-xs transition";
+
+                const isWorkerActive = w.employment_status === 'Active';
+                const statusBadge = isWorkerActive
+                    ? '<span class="px-2 py-0.5 rounded border border-emerald-500/20 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold uppercase">Active</span>'
+                    : w.employment_status === 'Dehired'
+                    ? '<span class="px-2 py-0.5 rounded border border-rose-500/20 bg-rose-500/10 text-rose-400 text-[10px] font-bold uppercase">Dehired</span>'
+                    : `<span class="px-2 py-0.5 rounded border border-amber-500/20 bg-amber-500/10 text-amber-400 text-[10px] font-bold uppercase">${w.employment_status}</span>`;
+
+                const siteLabel = w.current_site_id ? `${w.current_site_id.site_name} (${w.current_site_id.site_code || ''})` : 'Global Core';
+                const supplierLabel = w.supplier_id ? (w.supplier_id.supplier_name || 'Subcontractor Partner') : (w.sponsor_company || 'SAS Subcontractor');
+                const lodgingLabel = w.room_number ? `Room ${w.room_number}` : (w.accommodation_type || 'Bed Pending');
+                const tradeLabel = w.designation_id ? w.designation_id.title : 'Expatriate Labor';
+
+                let actionHtml = '';
+                if (isWorkerActive) {
+                    actionHtml = `
+                        <button onclick="openDehireModal('${w._id}')" class="bg-rose-500/10 hover:bg-rose-600 hover:text-white text-rose-400 border border-rose-500/20 px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition shadow-sm flex items-center gap-1.5 ml-auto">
+                            <span>⚠️ Dehire</span>
+                        </button>
+                    `;
+                } else {
+                    actionHtml = `
+                        <button onclick="viewDehireAudit('${w._id}')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold transition ml-auto">
+                            <span>Audit History</span>
+                        </button>
+                    `;
+                }
+
+                tr.innerHTML = `
+                    <td class="px-6 py-4">
+                        <span class="font-mono font-black text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded text-xs tracking-wider">${w.subcon_id || 'PENDING'}</span>
+                    </td>
+                    <td class="px-6 py-4 font-mono font-bold text-slate-200">${w.civil_id}</td>
+                    <td class="px-6 py-4">
+                        <div class="font-extrabold text-white uppercase">${w.employee_name}</div>
+                        <div class="text-[11px] text-emerald-400 font-semibold">${tradeLabel} • <span class="text-slate-400">${w.nationality}</span></div>
+                    </td>
+                    <td class="px-6 py-4">
+                        <div class="font-bold text-slate-200">${siteLabel}</div>
+                        <div class="text-[10px] text-slate-400 font-mono">${w.current_site_id ? (w.current_site_id.location || '') : ''}</div>
+                    </td>
+                    <td class="px-6 py-4">
+                        <div class="text-slate-300 font-medium">${supplierLabel}</div>
+                        <div class="text-[10px] text-slate-400 font-mono font-bold">${lodgingLabel}</div>
+                    </td>
+                    <td class="px-6 py-4">
+                        ${statusBadge}
+                        ${w.dehire_reason ? `<div class="text-[10px] text-rose-300 font-medium mt-0.5 italic max-w-[150px] truncate" title="${w.dehire_reason}">Reason: ${w.dehire_reason}</div>` : ''}
+                    </td>
+                    <td class="px-6 py-4 text-right">
+                        ${actionHtml}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // DEHIRE MODAL INTERACTION
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function openDehireModal(workerId) {
+            const worker = allWorkers.find(w => w._id === workerId);
+            if (!worker) return;
+
+            activeDehireWorkerId = workerId;
+            document.getElementById('modalWorkerName').innerText = worker.employee_name || '--';
+            document.getElementById('modalSubconId').innerText = worker.subcon_id || '--';
+            document.getElementById('modalCivilId').innerText = worker.civil_id || '--';
+            document.getElementById('modalSiteName').innerText = worker.current_site_id ? `${worker.current_site_id.site_name} (${worker.current_site_id.site_code || ''})` : 'Global Core';
+            
+            document.getElementById('dehireReasonInput').value = '';
+            document.getElementById('dehireModal').classList.remove('hidden');
+            document.getElementById('dehireReasonInput').focus();
+        }
+
+        function closeDehireModal() {
+            activeDehireWorkerId = null;
+            document.getElementById('dehireModal').classList.add('hidden');
+        }
+
+        function selectDehirePreset(presetText) {
+            document.getElementById('dehireReasonInput').value = presetText;
+            document.getElementById('dehireReasonInput').focus();
+        }
+
+        async function submitWorkerDehire() {
+            if (!activeDehireWorkerId) return;
+            const reason = document.getElementById('dehireReasonInput').value.trim();
+
+            if (!reason) {
+                showAlert('Please provide an official dehire / demobilization reason.', 'error');
+                document.getElementById('dehireReasonInput').focus();
+                return;
+            }
+
+            const confirmBtn = document.getElementById('confirmDehireBtn');
+            confirmBtn.disabled = true;
+            confirmBtn.innerHTML = `<span>⏳ Dehiring...</span>`;
+
+            try {
+                const res = await fetch(`/site/workers/dehire/${activeDehireWorkerId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ reason })
+                });
+
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Failed to mark worker as dehired.');
+
+                showAlert(data.message || 'Worker successfully marked as Dehired.', 'success');
+                closeDehireModal();
+                loadActiveWorkers();
+            } catch (err) {
+                showAlert(err.message, 'error');
+            } finally {
+                confirmBtn.disabled = false;
+                confirmBtn.innerHTML = `<span>Confirm & Dehire Worker</span>`;
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // AUDIT HISTORY MODAL
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function viewDehireAudit(workerId) {
+            const worker = allWorkers.find(w => w._id === workerId);
+            if (!worker) return;
+
+            document.getElementById('auditModalSubtitle').innerText = `${worker.employee_name} [${worker.subcon_id || worker.civil_id}]`;
+            const container = document.getElementById('auditTimelineContainer');
+            container.innerHTML = '';
+
+            const logs = worker.history || [];
+            if (logs.length === 0 && !worker.dehire_reason) {
+                container.innerHTML = `<div class="text-xs text-slate-500 italic p-4 text-center">No audit event entries found for this record.</div>`;
+            } else {
+                if (worker.dehire_reason) {
+                    const dehireBanner = document.createElement('div');
+                    dehireBanner.className = "bg-rose-950/40 border border-rose-500/30 rounded-xl p-3 text-xs space-y-1 mb-2";
+                    dehireBanner.innerHTML = `
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-black uppercase text-rose-400">Worker Dehire Event</span>
+                            <span class="text-[10px] text-slate-500 font-mono">${worker.dehired_at ? new Date(worker.dehired_at).toLocaleString('en-GB') : 'Recorded'}</span>
+                        </div>
+                        <div class="text-rose-200 font-bold">${worker.dehire_reason}</div>
+                        ${worker.dehired_by ? `<div class="text-[10px] text-slate-400">Authorized by: ${worker.dehired_by.name || worker.dehired_by.email || 'Site Admin'}</div>` : ''}
+                    `;
+                    container.appendChild(dehireBanner);
+                }
+
+                [...logs].reverse().forEach(log => {
+                    const div = document.createElement('div');
+                    div.className = "bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs space-y-1";
+                    div.innerHTML = `
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-bold uppercase text-emerald-400">${log.event_type || log.action || 'Update'}</span>
+                            <span class="text-[10px] text-slate-500 font-mono">${log.date || log.timestamp ? new Date(log.date || log.timestamp).toLocaleString('en-GB') : '--'}</span>
+                        </div>
+                        <p class="text-slate-300">${log.notes || 'No notes left.'}</p>
+                    `;
+                    container.appendChild(div);
+                });
+            }
+
+            document.getElementById('workerAuditModal').classList.remove('hidden');
+        }
+
+        function closeAuditModal() {
+            document.getElementById('workerAuditModal').classList.add('hidden');
+        }
+
         // UNIVERSAL OVERLAY TOAST POPUP DISPATCH PIPELINE
-function showAlert(msg, type) {
-    const sb = document.getElementById('statusBox');
-    if (!sb) return;
+        function showAlert(msg, type) {
+            const sb = document.getElementById('statusBox');
+            if (!sb) return;
 
-    // 1. Inject server notification textual data strings
-    sb.innerText = msg;
+            sb.innerText = msg;
+            if (type === 'success' || type === 'status-success') {
+                sb.style.backgroundColor = '#020617';
+                sb.style.color = '#34d399';
+                sb.style.borderColor = 'rgba(16, 185, 129, 0.3)';
+                sb.style.boxShadow = '0 20px 25px -5px rgba(16, 185, 129, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.5)';
+            } else {
+                sb.style.backgroundColor = '#020617';
+                sb.style.color = '#f87171';
+                sb.style.borderColor = 'rgba(244, 63, 94, 0.3)';
+                sb.style.boxShadow = '0 20px 25px -5px rgba(244, 63, 94, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.5)';
+            }
 
-    // 2. Clear previous themes and apply matching background colors
-    if (type === 'success' || type === 'status-success') {
-        sb.style.backgroundColor = '#020617';
-        sb.style.color = '#34d399';
-        sb.style.borderColor = 'rgba(16, 185, 129, 0.3)';
-        sb.style.boxShadow = '0 20px 25px -5px rgba(16, 185, 129, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.5)';
-    } else {
-        sb.style.backgroundColor = '#020617';
-        sb.style.color = '#f87171';
-        sb.style.borderColor = 'rgba(244, 63, 94, 0.3)';
-        sb.style.boxShadow = '0 20px 25px -5px rgba(244, 63, 94, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.5)';
-    }
+            sb.classList.remove('hidden', 'scale-95', 'opacity-0');
+            sb.classList.add('scale-100', 'opacity-100');
 
-    // 3. Trigger css pop-up animations entry states
-    sb.classList.remove('hidden', 'scale-95', 'opacity-0');
-    sb.classList.add('scale-100', 'opacity-100');
-
-    // 4. Close the popup cleanly after a 3-second cycle run duration interval
-    setTimeout(() => {
-        sb.classList.remove('scale-100', 'opacity-100');
-        sb.classList.add('scale-95', 'opacity-0');
-        
-        // Wait for the exit animation transition to complete before hiding the container node completely
-        setTimeout(() => {
-            sb.classList.add('hidden');
-        }, 300);
-    }, 3000);
-}
-
+            setTimeout(() => {
+                sb.classList.remove('scale-100', 'opacity-100');
+                sb.classList.add('scale-95', 'opacity-0');
+                setTimeout(() => {
+                    sb.classList.add('hidden');
+                }, 300);
+            }, 3000);
+        }
 
         // Initialize script metrics on DOM construction initialization
         loadSites();
+
+        // If user is SITE_MANAGER or hash is #roster, switch directly to Roster tab
+        if (window.location.hash === '#roster' || userRole === 'SITE_MANAGER') {
+            switchViewTab('roster');
+        }
     </script>
 </body>
 </html>

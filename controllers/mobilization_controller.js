@@ -5,7 +5,35 @@ const Blacklist = require("../models/blacklist");
 const mongoose = require("mongoose");
 const fs = require("fs");
 const path = require("path");
+const XLSX = require("xlsx");
+const Site = require("../models/sites");
 
+
+const BULK_COLUMNS = [
+    "civil_id", "employee_name", "nationality", "dob", "mobile_number", "civil_expiry",
+    "designation_title", "site_code", "accommodation_type", "sponsor_company", "urgency", "remarks"
+];
+
+const normalizeDate = (value) => {
+    if (value instanceof Date) return value;
+    if (typeof value === "number") {
+        const parsed = XLSX.SSF.parse_date_code(value);
+        if (parsed) return new Date(parsed.y, parsed.m - 1, parsed.d);
+    }
+    if (typeof value === "string") {
+        const str = value.trim();
+        const match = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (match) {
+            const day = parseInt(match[1], 10);
+            const month = parseInt(match[2], 10) - 1;
+            const year = parseInt(match[3], 10);
+            const dt = new Date(year, month, day);
+            if (!Number.isNaN(dt.getTime())) return dt;
+        }
+    }
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
 
 const createMobilizationRequest = async (req, res) => {
     const temporaryFilesToCleanup = [];
@@ -188,30 +216,47 @@ const getSupplierOwnMobilizations = async (req, res) => {
     }
 };
 
-// 3. SUBCONTRACTOR SUPPLIER SYSTEM DROP / WITHDRAW FUNCTIONALITY
+// 3. WORKFORCE APPLICATION WITHDRAW / CANCEL FUNCTIONALITY (Supplier own packets, or HO / ERP_TEAM / DEVELOPER any packet)
 const dropMobilizationRequest = async (req, res) => {
     try {
         const currentId = req.params.id;
+        if (!mongoose.Types.ObjectId.isValid(currentId)) {
+            return res.status(400).json({ message: "Invalid mobilization request ID format." });
+        }
 
-        // Locates application data, verifying it explicitly belongs to the requesting logged supplier tenant bounds
-        const request = await MobilizationRequest.findOne({ 
-            _id: currentId, 
-            sub_company_id: req.user.supplier_id || req.user.supplierId 
-        });
+        const normalizedRole = String((req.user && req.user.role) || "").trim().toUpperCase();
+        const isAdminOperator = ["HO", "ERP_TEAM", "DEVELOPER"].includes(normalizedRole);
+        const supplierId = req.user.supplier_id || req.user.supplierId;
+
+        if (!isAdminOperator && !supplierId) {
+            return res.status(403).json({ message: "Access denied! Missing supplier context for withdrawal." });
+        }
+
+        const query = isAdminOperator
+            ? { _id: currentId }
+            : { _id: currentId, sub_company_id: new mongoose.Types.ObjectId(String(supplierId)) };
+
+        const request = await MobilizationRequest.findOne(query);
 
         if (!request) {
             return res.status(404).json({ message: "Mobilization application profile tracking packet not found or access unauthorized." });
         }
 
-        // Only allow withdrawing if the request is strictly in a review/correction state!
-        const irreversibleStates = ["approved", "pending ho approval", "pending site admin", "rejected", "cancelled"];
         const normalizedStatus = (request.status || "").toLowerCase().trim();
-
-        if (irreversibleStates.includes(normalizedStatus)) {
-            return res.status(400).json({ 
-                message: `Drop action rejected! This worker application packet has already advanced downstream (Current Status: ${request.status}) and can no longer be withdrawn.` 
+        if (["rejected", "cancelled"].includes(normalizedStatus)) {
+            return res.status(400).json({
+                message: `Withdraw action skipped: this application is already ${request.status}.`
             });
         }
+
+        // Suppliers cannot withdraw after final check-in approval; HO / ERP_TEAM / DEVELOPER can withdraw at any active stage
+        if (!isAdminOperator && normalizedStatus === "approved") {
+            return res.status(400).json({
+                message: "Drop action rejected! This worker is already Approved/mobilized. Please contact Head Office or Site Manager to dehire."
+            });
+        }
+
+        const withdrawComment = String((req.body && (req.body.comment || req.body.reason)) || "").trim();
 
         // 🌟 CRITICAL FIX: Bulletproof file string verification to handle any null/undefined fields safely!
         const filesToPurge = [];
@@ -227,31 +272,68 @@ const dropMobilizationRequest = async (req, res) => {
         }
 
         request.status = "Cancelled";
+        if (withdrawComment) {
+            request.withdrawal_comment = withdrawComment;
+            request.rejection_remarks = withdrawComment;
+        }
+
+        const actorLabel = req.user.name
+            ? `${req.user.name} (${req.user.role})`
+            : (req.user.email || req.user.role || "System User");
+
         request.submission_history.push({
             action: "Cancelled",
-            by_user: req.user.id || "Supplier Portal",
+            by_user: req.user.id || actorLabel,
             timestamp: new Date().toISOString(),
-            notes: "Subcontractor manager successfully withdrew application package files cleanly."
+            notes: withdrawComment
+                ? `Withdrawn by ${actorLabel}. Comment: ${withdrawComment}`
+                : `Application withdrawn cleanly by ${actorLabel}.`
         });
 
         await request.save();
 
+        // If a SubcontractorEmployee record had already been provisioned (e.g., Pending Site Admin), mark it Inactive
+        const SubcontractorEmployee = require("../models/subcontractor_employee");
+        await SubcontractorEmployee.updateMany(
+            { mobilization_request_id: request._id, employment_status: { $ne: "Inactive" } },
+            {
+                $set: { employment_status: "Inactive" },
+                $push: {
+                    history: {
+                        event_type: "Withdrawn",
+                        from_state: request.status,
+                        to_state: "Inactive",
+                        authorized_by: req.user.id || actorLabel,
+                        date: new Date().toISOString(),
+                        notes: withdrawComment || `Mobilization packet withdrawn by ${actorLabel}.`
+                    }
+                }
+            }
+        );
+
         // AUTOMATED CASCADE ACTION: Wipes files safely with zero unhandled crash variables
         await purgeWorkforceBinaryFiles(filesToPurge);
+
+        try {
+            const { broadcastGateEvent } = require("../utils/socket_service");
+            broadcastGateEvent("gate:updated", {
+                requestId: request._id,
+                employee_name: request.employee_name,
+                gate: req.user.role,
+                status: "Cancelled",
+                comment: withdrawComment,
+                sub_company_id: request.sub_company_id,
+                target_site_id: request.target_site_id,
+                globalStatus: "Cancelled"
+            });
+        } catch (_) {}
 
         res.status(200).json({ message: "Application package successfully withdrawn and cancelled.", request });
 
     } catch (error) {
-        // 🌟 CRITICAL DEBUGGER OVERRIDE: 
-        // This will print the exact operational crash logs natively inside your console terminal
-        console.log("================== CRITICAL DROP CRASH ==================");
-        console.error(error);
-        console.log("=======================================================");
-
-        // This transmits the real inner stack trace code directly to your browser popup alert box
-        res.status(500).json({ 
-            message: `Backend Crash Diagnostic: ${error.message}`, 
-            stack: error.stack 
+        console.error("Drop/Withdraw Error:", error);
+        res.status(500).json({
+            message: `Error withdrawing application: ${error.message}`
         });
     }
 };
@@ -357,7 +439,26 @@ const getRequestDetailedContext = async (req, res) => {
             return res.status(404).json({ message: "Requested worker deployment profile pack not found." });
         }
 
-        res.status(200).json({ request: requestDoc });
+        const SubcontractorEmployee = require("../models/subcontractor_employee");
+        let activeConflict = null;
+        if (requestDoc.civil_id) {
+            const targetSiteId = requestDoc.target_site_id ? requestDoc.target_site_id._id : null;
+            const conflictQuery = {
+                civil_id: requestDoc.civil_id.trim(),
+                employment_status: "Active"
+            };
+            if (targetSiteId) {
+                conflictQuery.current_site_id = { $ne: targetSiteId };
+            }
+            activeConflict = await SubcontractorEmployee.findOne(conflictQuery)
+                .populate("current_site_id", "site_name site_code location")
+                .populate("supplier_id", "supplier_name");
+        }
+
+        res.status(200).json({ 
+            request: requestDoc,
+            active_conflict: activeConflict 
+        });
     } catch (error) {
         res.status(500).json({ message: "Error compiling expanded record parameters", error: error.message });
     }
@@ -427,12 +528,286 @@ const resubmitWorkerDocumentCorrection = async (req, res) => {
     }
 };
 
+const parseBulkExcelRows = async (req, res) => {
+    try {
+        if (!req.file) return res.status(400).json({ message: "An .xlsx Excel file is required." });
 
-module.exports = { 
-    createMobilizationRequest, 
-    getSupplierOwnMobilizations, 
-    dropMobilizationRequest, 
+        const workbook = XLSX.read(req.file.buffer, { type: "buffer", cellDates: true });
+        const sheetName = workbook.SheetNames[0];
+        if (!sheetName) return res.status(400).json({ message: "The Excel workbook contains no worksheet." });
+
+        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: "", raw: true });
+        if (!rows.length) return res.status(400).json({ message: "The Excel worksheet contains no worker rows." });
+
+        const supplierId = req.user.supplier_id || req.user.supplierId;
+        const invalidSupplier = !["SUPPLIER", "DEVELOPER"].includes(req.user.role) || (!supplierId && req.user.role === "SUPPLIER");
+        if (invalidSupplier) return res.status(403).json({ message: "Only suppliers or developers may load bulk workers." });
+
+        // Preload active Sites and Designations for smart fuzzy matching
+        const allSites = await Site.find({ status: "Active" }).select("_id site_code site_name location").sort({ site_name: 1 });
+        const allDesignations = await Designation.find({ status: { $ne: "Inactive" } }).select("_id title risk_level").sort({ title: 1 });
+
+        const result = [];
+        for (let index = 0; index < rows.length; index++) {
+            const row = rows[index];
+            const issues = [];
+
+            const getVal = (col) => {
+                if (row[col] !== undefined && String(row[col]).trim() !== "") return String(row[col]).trim();
+                if (col === "civil_expiry" && row.civil_expire) return String(row.civil_expire).trim();
+                if (col === "civil_expiry" && row.civil_expiry_date) return String(row.civil_expiry_date).trim();
+                if (col === "civil_expiry" && row.civil_expire_date) return String(row.civil_expire_date).trim();
+                if (col === "designation_title" && row.designation) return String(row.designation).trim();
+                if (col === "site_code" && row.site) return String(row.site).trim();
+                if (col === "accommodation_type" && row.accommodation) return String(row.accommodation).trim();
+                return "";
+            };
+
+            const civilId = getVal("civil_id");
+
+            for (const column of BULK_COLUMNS) {
+                if (!getVal(column) && column !== "remarks") {
+                    issues.push(`Missing ${column}`);
+                }
+            }
+
+            const civilExpireRaw = getVal("civil_expiry");
+            const civilExpire = normalizeDate(civilExpireRaw);
+            if (civilExpire && civilExpire <= new Date()) issues.push("Civil ID expiry date is in the past");
+            if (!civilExpire) issues.push("Invalid civil_expiry date");
+
+            // Smart Designation Matching (Supplier doesn't need to know exact ID or formatting)
+            const rawDesig = (getVal("designation_title") || getVal("designation") || "").trim();
+            let matchedDesignation = null;
+            if (rawDesig) {
+                const desigUpper = rawDesig.toUpperCase();
+                // 1. Exact match
+                matchedDesignation = allDesignations.find(d => d.title && d.title.trim().toUpperCase() === desigUpper);
+                // 2. Substring in database title
+                if (!matchedDesignation) {
+                    matchedDesignation = allDesignations.find(d => d.title && d.title.toUpperCase().includes(desigUpper));
+                }
+                // 3. Substring in raw user input
+                if (!matchedDesignation) {
+                    matchedDesignation = allDesignations.find(d => desigUpper.includes(d.title.toUpperCase()));
+                }
+            }
+
+            if (!matchedDesignation) {
+                issues.push(rawDesig ? `Unmatched Trade '${rawDesig}' - please select from dropdown` : "Missing Trade Designation");
+            }
+
+            // Smart Site Matching (Matches by code, name, or location so supplier doesn't need internal ID)
+            const rawSite = (getVal("site_code") || getVal("site") || "").trim();
+            let matchedSite = null;
+            if (rawSite) {
+                const siteUpper = rawSite.toUpperCase();
+                // 1. Exact site_code match
+                matchedSite = allSites.find(s => s.site_code && s.site_code.toUpperCase() === siteUpper);
+                // 2. Exact site_name match
+                if (!matchedSite) {
+                    matchedSite = allSites.find(s => s.site_name && s.site_name.trim().toUpperCase() === siteUpper);
+                }
+                // 3. Substring in site_name
+                if (!matchedSite) {
+                    matchedSite = allSites.find(s => s.site_name && s.site_name.toUpperCase().includes(siteUpper));
+                }
+                // 4. Substring in location or raw input includes site code
+                if (!matchedSite) {
+                    matchedSite = allSites.find(s => siteUpper.includes(s.site_code.toUpperCase()) || (s.location && s.location.toUpperCase().includes(siteUpper)));
+                }
+            }
+
+            if (!matchedSite) {
+                issues.push(rawSite ? `Unmatched Site '${rawSite}' - please select from dropdown` : "Missing Target Site");
+            }
+
+            if (civilId) {
+                const blacklisted = await Blacklist.findOne({ civil_id: civilId });
+                if (blacklisted) issues.push("Civil ID is blacklisted");
+
+                const activeDuplicate = await MobilizationRequest.findOne({
+                    civil_id: civilId,
+                    status: { $in: ["Under Review", "Pending HO Approval", "Pending Site Admin"] }
+                });
+                if (activeDuplicate) issues.push("Worker has an active mobilization request");
+            }
+
+            const accommodation = getVal("accommodation_type").toUpperCase();
+            if (!["1SS", "2SS", "3SS", "1JS", "2JS", "3JS"].includes(accommodation)) {
+                issues.push("Invalid accommodation_type");
+            }
+
+            const urgency = getVal("urgency") || "Normal";
+            if (!["Normal", "Urgent", "Critical Emergency"].includes(urgency)) {
+                issues.push("Invalid urgency value");
+            }
+
+            const dobRaw = getVal("dob");
+            const dob = normalizeDate(dobRaw);
+            if (!dob) issues.push("Invalid dob date");
+
+            const isWelder = Boolean(matchedDesignation && /welder/i.test(matchedDesignation.title));
+
+            result.push({
+                rowNumber: index + 2,
+                civil_id: civilId,
+                employee_name: getVal("employee_name"),
+                nationality: getVal("nationality"),
+                dob: dob ? dob.toISOString() : "",
+                mobile_number: getVal("mobile_number"),
+                civil_expiry: civilExpire ? civilExpire.toISOString() : "",
+                designation_id: matchedDesignation ? matchedDesignation._id : null,
+                designation_title: matchedDesignation ? matchedDesignation.title : rawDesig,
+                target_site_id: matchedSite ? matchedSite._id : null,
+                site_code: matchedSite ? matchedSite.site_code : rawSite,
+                site_name: matchedSite ? matchedSite.site_name : "",
+                accommodation_type: accommodation,
+                sponsor_company: getVal("sponsor_company"),
+                urgency: urgency || "Normal",
+                remarks: getVal("remarks"),
+                is_welder: isWelder,
+                isWelder: isWelder,
+                valid: issues.length === 0,
+                error: issues.length > 0 ? issues.join("; ") : undefined,
+                issues
+            });
+        }
+
+        res.status(200).json({
+            count: result.length,
+            validCount: result.filter(row => row.valid).length,
+            rows: result,
+            availableSites: allSites,
+            availableDesignations: allDesignations
+        });
+    } catch (error) {
+        res.status(500).json({ message: "Unable to parse the bulk Excel file.", error: error.message });
+    }
+};
+
+const downloadMobilizationTemplate = (req, res) => {
+    const workbook = XLSX.utils.book_new();
+    const headers = [BULK_COLUMNS];
+    const sample = [["12345678", "Example Worker", "Indian", "1990-05-15", "99887766", "2030-12-31", "Welder", "SAS01", "2SS", "Example Sponsor", "Normal", "Replace or remove this sample row"]];
+    const sheet = XLSX.utils.aoa_to_sheet([...headers, ...sample]);
+    sheet["!cols"] = BULK_COLUMNS.map(column => ({ wch: Math.max(column.length + 2, 18) }));
+    XLSX.utils.book_append_sheet(workbook, sheet, "Workers");
+
+    const guidance = XLSX.utils.aoa_to_sheet([
+        ["SAS_SUBCON Bulk Worker Template"],
+        ["1. Replace the sample row and add one worker per row."],
+        ["2. Use exact active Site Code and Designation Title values."],
+        ["3. Use YYYY-MM-DD for DOB and Civil expiry dates."],
+        ["4. WQT PDF is required only for Welder designations."],
+        ["5. Remove this guidance sheet only if the workbook remains named Workers."]
+    ]);
+    XLSX.utils.book_append_sheet(workbook, guidance, "Guidance");
+
+    const buffer = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="SAS_SUBCON_Bulk_Worker_Template.xlsx"');
+    res.status(200).send(buffer);
+};
+
+const submitBulkWorkers = async (req, res) => {
+    const tempFiles = [];
+    try {
+        let workers;
+        try { workers = JSON.parse(req.body.workers || req.body.rows || "[]"); } catch (error) {
+            return res.status(400).json({ message: "Invalid worker batch payload." });
+        }
+        if (!Array.isArray(workers) || !workers.length) return res.status(400).json({ message: "No workers supplied for bulk submission." });
+
+        const supplierId = req.user.supplier_id || req.user.supplierId || req.user.sub_company_id || req.body.supplierId;
+        if (req.user.role === "SUPPLIER" && !supplierId) return res.status(400).json({ message: "Supplier context is missing." });
+
+        const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "workforce_docs" });
+        const streamFile = (file) => new Promise((resolve, reject) => {
+            tempFiles.push(file.path);
+            const uploadStream = bucket.openUploadStream(`${Date.now()}-${file.originalname}`, { contentType: "application/pdf" });
+            fs.createReadStream(file.path).pipe(uploadStream)
+                .on("error", reject)
+                .on("finish", () => resolve(`/mobilization/file/${uploadStream.id}`));
+        });
+
+        const created = [];
+        for (let index = 0; index < workers.length; index++) {
+            const worker = workers[index];
+            const designation = await Designation.findById(worker.designation_id);
+            const site = await Site.findById(worker.target_site_id);
+            if (!designation || designation.status === "Inactive") throw new Error(`Worker row ${index + 1}: invalid designation.`);
+            if (!site || site.status !== "Active") throw new Error(`Worker row ${index + 1}: invalid site.`);
+
+            const civilId = String(worker.civil_id || "").trim();
+            if (!civilId || !worker.employee_name || !worker.nationality || !worker.dob || !worker.civil_expiry) {
+                throw new Error(`Worker row ${index + 1}: required fields are missing.`);
+            }
+            if (new Date(worker.civil_expiry) <= new Date()) throw new Error(`Worker row ${index + 1}: Civil ID expired.`);
+
+            const blacklisted = await Blacklist.findOne({ civil_id: civilId });
+            if (blacklisted) throw new Error(`Worker row ${index + 1}: Civil ID is blacklisted.`);
+
+            const duplicate = await MobilizationRequest.findOne({ civil_id: civilId, status: { $in: ["Under Review", "Pending HO Approval", "Pending Site Admin"] } });
+            if (duplicate) throw new Error(`Worker row ${index + 1}: duplicate active Civil ID.`);
+
+            const isWelder = /welder/i.test(designation.title);
+            const fieldPrefix = `${index}_`;
+            const medical = (req.files || []).find(file => file.fieldname === `${fieldPrefix}medical_file`);
+            const hse = (req.files || []).find(file => file.fieldname === `${fieldPrefix}hse_file`);
+            const wqt = (req.files || []).find(file => file.fieldname === `${fieldPrefix}wqt_file`);
+            if (!medical || !hse || (isWelder && !wqt)) throw new Error(`Worker row ${index + 1}: required PDFs are missing.`);
+
+            const medicalUrl = await streamFile(medical);
+            const hseUrl = await streamFile(hse);
+            const wqtUrl = isWelder ? await streamFile(wqt) : "";
+
+            const chosenSupplier = req.user.role === "DEVELOPER" && worker.sub_company_id ? worker.sub_company_id : supplierId;
+            if (!chosenSupplier) throw new Error(`Worker row ${index + 1}: supplier context is required.`);
+
+            const request = await MobilizationRequest.create({
+                civil_id: civilId,
+                employee_name: String(worker.employee_name).trim(),
+                nationality: String(worker.nationality).trim(),
+                dob: new Date(worker.dob),
+                mobile_number: String(worker.mobile_number || "").trim(),
+                designation_id: designation._id,
+                target_site_id: site._id,
+                sub_company_id: new mongoose.Types.ObjectId(chosenSupplier),
+                civil_expire: new Date(worker.civil_expiry),
+                accommodation_type: worker.accommodation_type,
+                sponsor_company: String(worker.sponsor_company).trim(),
+                urgency: worker.urgency || "Normal",
+                remarks: String(worker.remarks || "").trim(),
+                medical_file_url: medicalUrl,
+                hse_file_url: hseUrl,
+                wqt_file_url: wqtUrl,
+                medical_status: "Pending",
+                hse_status: "Pending",
+                wqt_status: isWelder ? "Pending" : "Not Required",
+                status: "Under Review",
+                submission_history: [{ action: "Bulk Submitted", by_user: req.user.id || "Supplier Portal", timestamp: new Date().toISOString(), notes: "Submitted through non-technical Excel bulk loader." }]
+            });
+            created.push(request);
+        }
+
+        res.status(201).json({ message: `${created.length} workers submitted successfully.`, count: created.length, requests: created });
+    } catch (error) {
+        res.status(400).json({ message: error.message });
+    } finally {
+        tempFiles.forEach(filePath => { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); });
+    }
+};
+
+
+module.exports = {
+    createMobilizationRequest,
+    getSupplierOwnMobilizations,
+    dropMobilizationRequest,
     resubmitMobilizationDocuments,
     getRequestDetailedContext,
-    resubmitWorkerDocumentCorrection
+    resubmitWorkerDocumentCorrection,
+    downloadMobilizationTemplate,
+    parseBulkExcelRows,
+    submitBulkWorkers
 };

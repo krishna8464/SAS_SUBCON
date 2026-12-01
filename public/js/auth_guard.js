@@ -9,14 +9,20 @@
     '/supplier/manage-suppliers': ['HO', 'ERP_TEAM', 'DEVELOPER'],
     '/designation/manage-designations': ['HO', 'ERP_TEAM', 'DEVELOPER', 'SITE_MANAGER'],
     '/mobilization/portal': ['SUPPLIER', 'HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/user/medic-dashboard': ['SITE_MEDIC', 'SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/user/hse-dashboard': ['SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER']
+    '/mobilization/submissions': ['SUPPLIER', 'HO', 'ERP_TEAM', 'DEVELOPER'],
+    '/mobilization/add-worker': ['SUPPLIER', 'HO', 'ERP_TEAM', 'DEVELOPER'],
+    '/mobilization/bulk-upload': ['SUPPLIER', 'HO', 'ERP_TEAM', 'DEVELOPER'],
+    '/user/medic-dashboard': ['SITE_MEDIC', 'HO', 'ERP_TEAM', 'DEVELOPER'],
+    '/user/hse-dashboard': ['SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER'],
+    '/admin-review/medic-deck': ['SITE_MEDIC', 'HO', 'ERP_TEAM', 'DEVELOPER'],
+    '/admin-review/hse-deck': ['SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER']
   };
 
   const redirectByRole = () => {
     if (!role) return '/user/login-page';
     if (role === 'SUPPLIER') return '/mobilization/portal';
-    if (['SITE_MEDIC', 'SITE_HSE'].includes(role)) return '/user/medic-dashboard';
+    if (role === 'SITE_MEDIC') return '/admin-review/medic-deck';
+    if (role === 'SITE_HSE') return '/admin-review/hse-deck';
     return '/user/dashboard-view';
   };
 
@@ -65,4 +71,16 @@
   } else {
     injectDashboardButton();
   }
+
+  window.handleLogout = async function () {
+    const authToken = localStorage.getItem('token');
+    try {
+      await fetch('/user/logout', {
+        method: 'POST',
+        headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {}
+      });
+    } catch (_) {}
+    localStorage.clear();
+    window.location.href = '/user/login-page';
+  };
 })();

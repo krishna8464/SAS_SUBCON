@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SAS_SUBCON - Medical Evaluation Deck</title>
+    <title>SAS_SUBCON - Clinical Evaluation Deck</title>
+    <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
     <script src="/js/auth_guard.js"></script>
     <!-- Tailwind CSS Runtime CDN Engine Wrapper -->
     <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script><script src="https://cdn.tailwindcss.com"></script>
@@ -16,54 +17,212 @@
 <body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0">
 
     <!-- 🌟 UNIFIED FLOATING OVERLAY TOAST NOTICE CONTAINER -->
-    <div id="statusBox" class="hidden fixed top-6 left-1/2 -translate-x-1/2 z-50 p-4 rounded-xl text-xs font-black uppercase tracking-widest text-center shadow-2xl border transition-all duration-300 transform scale-95 opacity-0" style="min-width: 22rem; pointer-events: none;"></div>
-    <!-- MAIN EVALUATION PROCESSING MODAL DIALOG (Hidden by default) -->
-    <div id="evaluationModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-40 flex items-center justify-center p-4 transition-all duration-200">
-        <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg p-6 shadow-2xl space-y-4 transform scale-100 transition-all">
-            <div class="flex justify-between items-center border-b border-slate-800/60 pb-3">
-                <h3 class="text-md font-black text-white flex items-center gap-2"><span id="evaluationTitleIcon">🩺</span> <span id="evaluationTitleText">Process Health Clearance</span></h3>
-                <button type="button" onclick="closeEvaluationModal()" class="text-slate-500 hover:text-slate-300 text-sm font-bold bg-slate-950 px-2 py-1 rounded-lg transition border border-slate-800">ESC</button>
-            </div>
+    <div id="statusBox" class="hidden fixed top-6 left-1/2 -translate-x-1/2 z-[70] p-4 rounded-xl text-xs font-black uppercase tracking-widest text-center shadow-2xl border transition-all duration-300 transform scale-95 opacity-0" style="min-width: 22rem; pointer-events: none;"></div>
+
+    <!-- 🌟 SPLIT-SCREEN REVIEW DRAWER (Embeds document PDF beside worker details) -->
+    <div id="splitReviewDrawer" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6 transition-all duration-200">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-[96vw] xl:max-w-7xl h-[94vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             
-            <div class="bg-slate-950 p-3 rounded-xl border border-slate-800/40 space-y-1">
-                <div class="text-xs text-slate-400 font-medium">Evaluating Field Personnel:</div>
-                <div id="modalWorkerName" class="text-sm font-black text-emerald-400 uppercase tracking-wide">--</div>
-                <div id="modalCivilId" class="text-[10px] text-slate-500 font-mono font-bold">--</div>
+            <!-- DRAWER TOP HEADER -->
+            <div class="bg-slate-950 border-b border-slate-800/80 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span class="text-xl">🩺</span>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 id="drawerWorkerName" class="text-base font-black text-white uppercase tracking-wide truncate">Worker Evaluation</h3>
+                            <span id="drawerCivilIdBadge" class="font-mono text-xs text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">--</span>
+                            <span id="drawerSlaBadge" class="text-[10px]">--</span>
+                        </div>
+                        <p id="drawerWorkerSubtitle" class="text-xs text-slate-400 font-medium truncate mt-0.5">--</p>
+                    </div>
+                </div>
+
+                <!-- DOCUMENT SWITCHER PILLS -->
+                <div class="flex items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+                    <button type="button" id="tabDocMedical" onclick="switchDrawerDocument('medical')" class="px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition bg-blue-600 text-white shadow border-none flex items-center gap-1.5">
+                        <span>📄</span> Medical PDF
+                    </button>
+                    <button type="button" id="tabDocHse" onclick="switchDrawerDocument('hse')" class="px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200 border-none flex items-center gap-1.5">
+                        <span>🛡️</span> HSE PDF
+                    </button>
+                    <button type="button" id="tabDocWqt" onclick="switchDrawerDocument('wqt')" class="hidden px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200 border-none flex items-center gap-1.5">
+                        <span>🛠️</span> WQT Card
+                    </button>
+                </div>
+
+                <!-- TOP ACTIONS -->
+                <div class="flex items-center gap-2">
+                    <a id="drawerExternalLink" href="#" target="_blank" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition flex items-center gap-1.5" title="Open document in a separate browser tab">
+                        <span>↗</span> Open Tab
+                    </a>
+                    <button type="button" onclick="closeReviewDrawer()" class="text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 text-sm font-bold w-9 h-9 rounded-xl border border-slate-700 flex items-center justify-center transition" title="Close review drawer (ESC)">
+                        ✕
+                    </button>
+                </div>
             </div>
 
-            <form id="medicReviewForm" class="space-y-4">
-                <input type="hidden" id="targetRequestId">
+            <!-- DRAWER SPLIT BODY -->
+            <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
                 
-                <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Evaluation Assessment Review Notes</label>
-                    <textarea id="medic_notes" required rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-emerald-500 outline-none transition resize-none placeholder-slate-600" placeholder="Type internal clinical checking annotations or outline required corrections..."></textarea>
+                <!-- LEFT SIDE: EMBEDDED PDF VIEWER (58% width on desktop) -->
+                <div class="flex-1 min-h-[300px] lg:min-h-0 bg-slate-950 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/80 relative">
+                    <div class="bg-slate-900/60 border-b border-slate-800/60 px-4 py-2 flex items-center justify-between text-[11px] text-slate-400 font-medium">
+                        <span id="drawerDocLabel" class="flex items-center gap-2">
+                            <span>📄</span> Viewing: Fit-For-Duty Medical Certificate
+                        </span>
+                        <span class="text-[10px] text-slate-500 font-mono">Streamed from GridFS</span>
+                    </div>
+
+                    <iframe id="drawerPdfIframe" src="about:blank" class="w-full flex-1 border-0 bg-slate-950" title="Compliance Document PDF Preview"></iframe>
+
+                    <!-- FALLBACK IF PDF CANNOT BE LOADED -->
+                    <div id="drawerPdfFallback" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-slate-950 p-6 text-center space-y-3">
+                        <span class="text-4xl text-slate-600">📄</span>
+                        <p class="text-sm font-bold text-slate-300">Document PDF Attachment Not Found</p>
+                        <p class="text-xs text-slate-500 max-w-sm">No valid physical document file is linked for this compliance checkpoint.</p>
+                    </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-4 pt-2">
-                    <button type="button" onclick="submitMedicDecision('Approved')" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10 active:scale-95 border-none">
-                        <span id="approveButtonLabel">Pass Medical</span>
-                    </button>
-                    <button type="button" onclick="submitMedicDecision(isHseReviewRole ? 'Resubmit' : 'Resubmit for Medic')" class="w-full bg-rose-600/20 hover:bg-rose-600 border border-rose-500/20 hover:border-transparent text-rose-400 hover:text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider transition active:scale-95">
-                        <span id="resubmitButtonLabel">Order Resubmit</span>
+                <!-- RIGHT SIDE: WORKER DOSSIER & EVALUATION CONSOLE (42% width) -->
+                <div class="w-full lg:w-[480px] xl:w-[520px] bg-slate-900 flex flex-col overflow-y-auto p-5 space-y-4 shrink-0">
+                    
+                    <!-- WORKER PROFILE DOSSIER CARD -->
+                    <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800/80 space-y-3">
+                        <div class="flex items-center justify-between border-b border-slate-800/60 pb-2">
+                            <span class="text-[10px] uppercase tracking-[0.2em] text-blue-400 font-black">Personnel Dossier</span>
+                            <span id="drawerUrgencyBadge" class="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider">--</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 text-xs">
+                            <div>
+                                <span class="text-[10px] uppercase text-slate-500 font-bold block">Trade Role</span>
+                                <span id="drawerTrade" class="font-bold text-white block mt-0.5">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] uppercase text-slate-500 font-bold block">Target Site</span>
+                                <span id="drawerSite" class="font-bold text-slate-200 block mt-0.5">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] uppercase text-slate-500 font-bold block">Contractor / Subcon</span>
+                                <span id="drawerSupplier" class="font-bold text-slate-200 block mt-0.5">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] uppercase text-slate-500 font-bold block">Lodging Bed</span>
+                                <span id="drawerBed" class="font-bold text-slate-200 block mt-0.5">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] uppercase text-slate-500 font-bold block">Nationality / DOB</span>
+                                <span id="drawerNationalityDob" class="font-medium text-slate-300 block mt-0.5">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] uppercase text-slate-500 font-bold block">Civil ID Expiry</span>
+                                <span id="drawerCivilExpire" class="font-medium text-slate-300 block mt-0.5">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] uppercase text-slate-500 font-bold block">Mobile Phone</span>
+                                <span id="drawerMobile" class="font-medium text-slate-300 block mt-0.5">--</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] uppercase text-slate-500 font-bold block">Visa Sponsor</span>
+                                <span id="drawerSponsor" class="font-medium text-slate-300 block mt-0.5">--</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- MULTI-TIER CLEARANCE STATUS SUMMARY -->
+                    <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800/80 space-y-2.5">
+                        <span class="text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black block">Clearance Statuses</span>
+                        <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                            <div class="bg-slate-900/80 p-2 rounded-xl border border-slate-800">
+                                <span class="text-[9px] uppercase text-slate-500 font-bold block">Medical</span>
+                                <span id="drawerGateMedical" class="font-black text-[11px] block mt-1 text-amber-400">Pending</span>
+                            </div>
+                            <div class="bg-slate-900/80 p-2 rounded-xl border border-slate-800">
+                                <span class="text-[9px] uppercase text-slate-500 font-bold block">HSE</span>
+                                <span id="drawerGateHse" class="font-black text-[11px] block mt-1 text-slate-400">Pending</span>
+                            </div>
+                            <div class="bg-slate-900/80 p-2 rounded-xl border border-slate-800">
+                                <span class="text-[9px] uppercase text-slate-500 font-bold block">Welder WQT</span>
+                                <span id="drawerGateWqt" class="font-black text-[11px] block mt-1 text-slate-500">N/A</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- QUICK RESUBMIT REASON CHIPS -->
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                            <span>Quick Resubmit Reasons</span>
+                            <span class="text-[10px] font-normal text-slate-500">Click chip to insert</span>
+                        </label>
+                        <div class="flex flex-wrap gap-1.5" id="quickReasonChipsContainer">
+                            <button type="button" onclick="insertReasonChip('Blurry / Unreadable PDF')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-950 hover:bg-blue-600/20 text-slate-300 hover:text-blue-300 border border-slate-800 hover:border-blue-500/30 transition">
+                                📄 Blurry / Unreadable PDF
+                            </button>
+                            <button type="button" onclick="insertReasonChip('Missing Doctor Signature / Stamp')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-950 hover:bg-blue-600/20 text-slate-300 hover:text-blue-300 border border-slate-800 hover:border-blue-500/30 transition">
+                                ✍️ Missing Doctor Stamp
+                            </button>
+                            <button type="button" onclick="insertReasonChip('Medical Certificate Expired')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-950 hover:bg-blue-600/20 text-slate-300 hover:text-blue-300 border border-slate-800 hover:border-blue-500/30 transition">
+                                📅 Certificate Expired
+                            </button>
+                            <button type="button" onclick="insertReasonChip('Fit-For-Duty Evaluation Incomplete')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-950 hover:bg-blue-600/20 text-slate-300 hover:text-blue-300 border border-slate-800 hover:border-blue-500/30 transition">
+                                🩺 Test Incomplete
+                            </button>
+                            <button type="button" onclick="insertReasonChip('Civil ID / Name Mismatch with Physical Certificate')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-950 hover:bg-blue-600/20 text-slate-300 hover:text-blue-300 border border-slate-800 hover:border-blue-500/30 transition">
+                                🆔 ID / Name Mismatch
+                            </button>
+                            <button type="button" onclick="insertReasonChip('Clinic Accreditation / Ministry Approval Missing')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-950 hover:bg-blue-600/20 text-slate-300 hover:text-blue-300 border border-slate-800 hover:border-blue-500/30 transition">
+                                🏥 Clinic Approval Missing
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- CLINICAL ASSESSMENT NOTES -->
+                    <div class="space-y-1.5 flex-1 flex flex-col">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">Clinical Evaluation Assessment Notes</label>
+                        <textarea id="drawerReviewNotes" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-blue-500 outline-none transition resize-none placeholder-slate-600" placeholder="Type clinical checking annotations or click quick reason chips above..."></textarea>
+                    </div>
+
+                    <!-- DECISION GATE BUTTONS -->
+                    <div class="grid grid-cols-2 gap-3 pt-1">
+                        <button type="button" onclick="submitDrawerDecision('Approved')" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10 active:scale-95 flex items-center justify-center gap-1.5 border-none">
+                            <span>✓</span> <span id="drawerApproveBtnLabel">Pass Medical</span>
+                        </button>
+                        <button type="button" onclick="submitDrawerDecision('Resubmit')" class="bg-rose-600/20 hover:bg-rose-600 border border-rose-500/30 hover:border-transparent text-rose-400 hover:text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider transition active:scale-95 flex items-center justify-center gap-1.5">
+                            <span>🔄</span> <span id="drawerResubmitBtnLabel">Order Resubmit</span>
+                        </button>
+                    </div>
+
+                    <!-- REJECT ESCALATION BUTTON -->
+                    <button type="button" onclick="submitDrawerDecision('Rejected')" class="w-full bg-slate-950 hover:bg-rose-950/40 text-slate-400 hover:text-rose-400 border border-slate-800 hover:border-rose-800/40 font-bold py-2 rounded-xl text-[10px] uppercase tracking-wider transition">
+                        ⛔ Reject Application (Fails Entire Clearance Sequence)
                     </button>
                 </div>
-            </form>
+            </div>
         </div>
     </div>
-    <!-- Master Application View Stack Header Layout Panel Row -->
+
+    <!-- MASTER VIEW WRAPPER -->
     <div class="flex flex-col w-full min-h-screen items-stretch justify-start">
+        
+        <!-- HEADER -->
         <header class="bg-slate-950 border-b border-slate-800 px-6 py-4 shadow-lg w-full shrink-0">
             <div class="max-w-7xl mx-auto flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                    <h1 class="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                        <span>SAS_SUBCON</span>
-                        <span id="roleDeskBadge" class="text-xs bg-blue-500/20 text-blue-400 font-bold px-2 py-0.5 rounded border border-blue-500/30">Site Clinic</span>
-                    </h1>
-                    <p id="roleDeskSubtitle" class="text-xs text-slate-400 font-medium mt-0.5">Medical Officer Verification Command Cockpit & Deployment Desk</p>
+                <div class="flex items-center gap-3">
+                    <a href="/user/dashboard-view" class="sas-nav-logo-badge" title="SEEH AL SARYA Engineering LLC" data-company-brand="true">
+                        <img src="/images/sas-subcon-logo.svg" alt="SAS Logo" class="sas-nav-logo-img">
+                    </a>
+                    <div>
+                        <h1 class="text-2xl font-black tracking-tight text-white flex items-center gap-2">
+                            <span>SAS_SUBCON</span>
+                            <span id="roleDeskBadge" class="text-xs bg-blue-500/20 text-blue-400 font-bold px-2 py-0.5 rounded border border-blue-500/30">Site Clinic</span>
+                        </h1>
+                        <p id="roleDeskSubtitle" class="text-xs text-slate-400 font-medium mt-0.5">Medical Officer Verification Command Cockpit & Deployment Desk</p>
+                    </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
                     <nav class="flex flex-wrap items-center gap-2">
+                        <a data-nav="medic" href="/admin-review/medic-deck" class="bg-blue-600/20 text-blue-300 text-xs font-bold px-3 py-2 rounded-xl border border-blue-500/30 transition">Clinic Deck</a>
+                        <a data-nav="hse" href="/admin-review/hse-deck" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition">HSE Deck</a>
                         <a data-nav="users" href="/user/manage-users" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition">Users</a>
                         <a data-nav="sites" href="/site/manage-sites" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition">Sites</a>
                         <a data-nav="suppliers" href="/supplier/manage-suppliers" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition">Suppliers</a>
@@ -78,7 +237,7 @@
         </header>
 
         <!-- MAIN LAYOUT SPACE -->
-        <main class="flex-1 w-full max-w-7xl mx-auto p-6 space-y-4 flex flex-col items-stretch">
+        <main class="flex-1 w-full max-w-7xl mx-auto p-4 md:p-6 space-y-4 flex flex-col items-stretch">
             
             <!-- HIGH-UTILITY SEARCH BAR AND DYNAMIC URGENCY SEGMENTATION DECK -->
             <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 shadow-xl space-y-4 w-full flex flex-col">
@@ -91,14 +250,14 @@
                     </div>
 
                     <!-- STATUS ROUTING TABS: Displays verified documents history streams -->
-                    <div class="flex bg-slate-900 p-1 rounded-xl border border-slate-800 shrink-0 select-none" style="display: flex !important; flex-direction: row !important; gap: 4px !important; margin: 0 !important; align-items: center !important;">
+                    <div class="flex flex-wrap bg-slate-900 p-1 rounded-xl border border-slate-800 select-none gap-1">
                         <button type="button" id="tabPendingBtn" onclick="setMedicStatusTab('Pending')" class="px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition bg-blue-600 text-white shadow border-none">Pending Queue</button>
                         <button type="button" id="tabApprovedBtn" onclick="setMedicStatusTab('Approved')" class="px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200 border-none">Cleared Pass</button>
                         <button type="button" id="tabResubmitBtn" onclick="setMedicStatusTab('Resubmit')" class="px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200 border-none">Corrections</button>
                     </div>
 
                     <!-- Urgency Processing Filter Tabs Matrix -->
-                    <div class="flex bg-slate-900 p-1 rounded-xl border border-slate-800 shrink-0 select-none" style="display: flex !important; flex-direction: row !important; gap: 4px !important; margin: 0 !important; align-items: center !important;">
+                    <div class="flex flex-wrap bg-slate-900 p-1 rounded-xl border border-slate-800 select-none gap-1">
                         <button type="button" id="urgAllBtn" onclick="setUrgencyTabFilter('ALL')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition bg-slate-800 text-white shadow border-none">All Tiers</button>
                         <button type="button" id="urgNormalBtn" onclick="setUrgencyTabFilter('Normal')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200 border-none">Normal</button>
                         <button type="button" id="urgUrgentBtn" onclick="setUrgencyTabFilter('Urgent')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200 border-none">🚨 Urgent</button>
@@ -110,17 +269,42 @@
                     </div>
                 </div>
             </div>
-            <!-- ADMINISTRATIVE RECORDS VIEW DIR GRID CONTAINER -->
+
+            <!-- ⚡ BATCH CLEARANCE TOOLBAR (Shown when checkboxes are selected) -->
+            <div id="batchClearanceBar" class="hidden bg-slate-950 p-4 rounded-2xl border border-blue-500/40 shadow-xl flex items-center justify-between gap-4 flex-wrap transition-all duration-200">
+                <div class="flex items-center gap-3">
+                    <span class="w-3 h-3 rounded-full bg-blue-500 animate-pulse"></span>
+                    <div>
+                        <div class="text-xs font-black text-white uppercase tracking-wider">
+                            <span id="batchCountBadge" class="text-blue-400 font-black">0</span> Personnel Selected for Batch Action
+                        </div>
+                        <p class="text-[10px] text-slate-400">Apply clinical verification pass to all selected worker packets at once.</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="clearSelectedCheckboxes()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition">
+                        Cancel Selection
+                    </button>
+                    <button type="button" id="btnRunBatchApprove" onclick="executeBatchApprove('Medic')" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black px-4 py-2 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10 active:scale-95 flex items-center gap-1.5 border-none">
+                        <span>⚡</span> <span id="batchApproveLabel">Batch Pass Medical (0)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ADMINISTRATIVE RECORDS VIEW GRID CONTAINER -->
             <div class="bg-slate-950 rounded-2xl border border-slate-800 shadow-xl overflow-hidden flex flex-col w-full">
                 <div class="overflow-x-auto w-full">
-                    <table class="w-full text-left border-collapse min-w-[850px]">
+                    <table class="w-full text-left border-collapse min-w-[950px]">
                         <thead>
                             <tr class="border-b border-slate-800 bg-slate-900/50 text-slate-400 font-bold uppercase text-[10px] tracking-wider">
-                                <th class="px-6 py-4">Bio Profile Details</th>
-                                <th class="px-6 py-4">Contractor & Allocation</th>
-                                <th class="px-6 py-4 text-center">Priority Scope</th>
-                                <th class="px-6 py-4 text-center">Verification Targets</th>
-                                <th class="px-6 py-4 text-center">Action Gateway</th>
+                                <th class="px-4 py-4 text-center w-12">
+                                    <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded bg-slate-900 border-slate-700 text-blue-600 focus:ring-blue-500 cursor-pointer" title="Select all active pending rows">
+                                </th>
+                                <th class="px-5 py-4">Bio Profile & SLA Track</th>
+                                <th class="px-5 py-4">Contractor & Allocation</th>
+                                <th class="px-4 py-4 text-center">Priority</th>
+                                <th class="px-4 py-4 text-center">Verification Targets</th>
+                                <th class="px-5 py-4 text-right">Action Gateway</th>
                             </tr>
                         </thead>
                         <tbody id="medicTableBody" class="divide-y divide-slate-800/60 text-sm font-medium text-slate-300">
@@ -131,10 +315,12 @@
             </div>
         </main>
     </div>
+
     <script>
         const token = localStorage.getItem('token');
         const currentUserRole = localStorage.getItem('role') || 'SITE_MEDIC';
-        const isHseReviewRole = currentUserRole === 'SITE_HSE';
+        const isHseReviewRole = false; // Dedicated Medic Deck
+        
         const roleDeskMap = {
             SITE_MEDIC: { label: 'Site Clinic', subtitle: 'Medical Officer Verification Command Cockpit & Deployment Desk' },
             SITE_HSE: { label: 'HSE Compliance', subtitle: 'Health, Safety & Environmental Review Command Desk' },
@@ -144,16 +330,23 @@
             SITE_MANAGER: { label: 'Site Control', subtitle: 'Site Administration & Mobility Coordination Desk' },
             SUPPLIER: { label: 'Supplier Portal', subtitle: 'Submission Tracking & Compliance Coordination Desk' }
         };
+
         const visibleNavs = {
+            medic: ['SITE_MEDIC', 'HO', 'ERP_TEAM', 'DEVELOPER'],
+            hse: ['SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER'],
             users: ['HO', 'ERP_TEAM', 'DEVELOPER'],
             sites: ['HO', 'ERP_TEAM', 'DEVELOPER', 'SITE_MANAGER'],
             suppliers: ['HO', 'ERP_TEAM', 'DEVELOPER'],
             designations: ['HO', 'ERP_TEAM', 'DEVELOPER', 'SITE_MANAGER'],
             portal: ['SUPPLIER']
         };
+
         let pendingMobilizationsDataset = [];
         let currentMedicTabFilter = 'Pending';
         let selectedUrgencyFilter = 'ALL';
+        let selectedWorkerIds = new Set();
+        let activeDrawerRequest = null;
+        let activeDrawerDocType = 'medical';
 
         function applyRoleSpecificLayout() {
             const roleMeta = roleDeskMap[currentUserRole] || roleDeskMap.SITE_MEDIC;
@@ -175,13 +368,11 @@
         if (!token) { window.location.href = "/user/login-page"; }
 
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-        // READ PIPELINES: STREAM ACTIVE MOBILIZATIONS UNRESTRICTED FOR TAB SORTING
+        // READ PIPELINES: STREAM ACTIVE MOBILIZATIONS
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
         async function fetchActiveMedicReviewQueue() {
             try {
-                const endpoint = isHseReviewRole ? '/admin-review/hse/pending' : '/admin-review/medic/pending';
-                const res = await fetch(endpoint, { 
+                const res = await fetch('/admin-review/medic/pending', { 
                     method: 'GET', 
                     headers: { 'Authorization': `Bearer ${token}` } 
                 });
@@ -189,17 +380,44 @@
                 if (!res.ok) throw new Error(data.message);
                 
                 pendingMobilizationsDataset = data.requests || [];
+                selectedWorkerIds.clear();
+                updateBatchToolbar();
                 applyMedicFilters();
             } catch (err) { showAlert(err.message, "error"); }
         }
+
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-        // MULTI-FILTER SIFT ENGINE: SEPARATES STATUSES CASE-INSENSITIVELY NATIVELY
+        // SLA CALCULATION ENGINE: HOURS PENDING SINCE SUBMISSION
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function computeHoursPending(createdAt) {
+            if (!createdAt) return 0;
+            const created = new Date(createdAt).getTime();
+            const now = Date.now();
+            return Math.max(0, Math.floor((now - created) / (1000 * 60 * 60)));
+        }
+
+        function buildSlaBadge(createdAt, urgency) {
+            const hours = computeHoursPending(createdAt);
+            const isCritical = urgency === 'Critical Emergency';
+            const isUrgent = urgency === 'Urgent';
+
+            if (hours < 24 && !isCritical) {
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" title="${hours} hours pending (Within 24h SLA target)">⏱️ ${hours}h SLA OK</span>`;
+            } else if (hours < 48 && !isCritical) {
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20" title="${hours} hours pending (Approaching 48h SLA deadline)">⏳ ${hours}h Warning</span>`;
+            } else {
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-400 border border-rose-500/20 animate-pulse" title="${hours} hours pending (SLA Target Breached)">🚨 ${hours}h Breached</span>`;
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // FILTER ENGINE
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         function applyMedicFilters() {
             const searchVal = document.getElementById('searchInput').value.toLowerCase().trim();
             
             const filtered = pendingMobilizationsDataset.filter(req => {
-                const reviewStatus = isHseReviewRole ? (req.hse_status || "Pending").trim() : (req.medical_status || "Pending").trim();
+                const reviewStatus = (req.medical_status || "Pending").trim();
                 let tabMatch = false;
 
                 if (currentMedicTabFilter === 'Pending') {
@@ -210,10 +428,8 @@
                     tabMatch = reviewStatus === 'Resubmit';
                 }
 
-                // 2. Resolve Urgency priority level parameters matching bounds
                 const urgencyMatch = (selectedUrgencyFilter === 'ALL') || (req.urgency === selectedUrgencyFilter);
                 
-                // 3. Resolve keyword text string lookup parameters query matching values
                 const empName = (req.employee_name || "").toLowerCase();
                 const civilId = (req.civil_id || "");
                 const subconName = req.sub_company_id && req.sub_company_id.supplier_name ? req.sub_company_id.supplier_name.toLowerCase() : "";
@@ -239,6 +455,8 @@
             if (tApp) tApp.className = "px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition border-none " + (tabType === 'Approved' ? "bg-blue-600 text-white shadow" : "text-slate-400 hover:text-slate-200");
             if (tRes) tRes.className = "px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition border-none " + (tabType === 'Resubmit' ? "bg-blue-600 text-white shadow" : "text-slate-400 hover:text-slate-200");
 
+            selectedWorkerIds.clear();
+            updateBatchToolbar();
             applyMedicFilters();
         }
 
@@ -256,22 +474,26 @@
 
             applyMedicFilters();
         }
+
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-        // DOM ROW WRITER PANEL: ALIGNS ITEMS HORIZONTALLY AND FORMATS TIMESTAMPS
+        // TABLE RENDERER
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         function renderMedicGridTable(arr) {
             const tbody = document.getElementById('medicTableBody');
             document.getElementById('recordCount').innerText = arr.length;
             tbody.innerHTML = '';
 
+            const selectAllBox = document.getElementById('selectAllCheckbox');
+            if (selectAllBox) selectAllBox.checked = false;
+
             if (arr.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" class="px-6 py-12 text-center text-slate-500 italic text-xs">No personnel records currently pending clinical review checks under this parameter.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="px-6 py-12 text-center text-slate-500 italic text-xs">No personnel records found under this segment parameter.</td></tr>`;
                 return;
             }
 
             arr.forEach(req => {
                 const tr = document.createElement('tr');
-                tr.className = "hover:bg-slate-900/30 border-b border-slate-800/40 text-xs transition items-center";
+                tr.className = "hover:bg-slate-900/40 border-b border-slate-800/40 text-xs transition items-center";
 
                 let urgencyBadge = 'bg-slate-800 text-slate-400 border-slate-700';
                 if (req.urgency === 'Urgent') urgencyBadge = 'bg-amber-500/10 text-amber-400 border-amber-500/20 font-black';
@@ -284,137 +506,367 @@
 
                 const subName = req.sub_company_id ? (req.sub_company_id.supplier_name || 'Direct Subcon') : 'Direct Subcon';
                 const destSite = req.target_site_id ? (req.target_site_id.site_name || 'Base Site') : 'Base Site';
-                const tradeRole = req.designation_id ? (req.designation_id.title || 'Expatriate Labor') : 'Expatriate Labor';
+                const tradeRole = req.designation_id ? (req.designation_id.title || 'General Workforce') : 'General Workforce';
+                const isWelder = req.designation_id && req.designation_id.title && /welder/i.test(req.designation_id.title);
+
+                const slaBadge = buildSlaBadge(req.createdAt, req.urgency);
 
                 let wqtMarkup = '';
                 if (req.wqt_file_url) {
-                    wqtMarkup = `<a href="${req.wqt_file_url}" target="_medic_view" class="bg-rose-500/10 text-rose-400 border border-rose-500/20 px-2 py-0.5 rounded font-bold tracking-wide hover:bg-rose-600 hover:text-white transition">WQT Card</a>`;
+                    wqtMarkup = `<button type="button" onclick="openReviewDrawer('${req._id}', 'wqt')" class="bg-rose-500/10 text-rose-400 border border-rose-500/20 px-2 py-0.5 rounded font-bold tracking-wide hover:bg-rose-600 hover:text-white transition text-[10px]">WQT Card</button>`;
                 }
 
-                const currentReviewStatus = isHseReviewRole ? (req.hse_status || "Pending") : (req.medical_status || "Pending");
-                const reviewDocUrl = isHseReviewRole ? (req.hse_file_url || '#') : (req.medical_file_url || '#');
+                const currentReviewStatus = (req.medical_status || "Pending");
+                const isPending = currentReviewStatus === 'Pending' || !currentReviewStatus;
 
-                let actionCellMarkup = `<span class="text-emerald-400 font-extrabold bg-emerald-500/10 px-2.5 py-1 rounded-xl border border-emerald-500/20 uppercase tracking-wide select-none">Passed</span>`;
+                let actionCellMarkup = `<span class="text-emerald-400 font-extrabold bg-emerald-500/10 px-2.5 py-1 rounded-xl border border-emerald-500/20 uppercase tracking-wide select-none">✓ Passed</span>`;
                 
                 if (currentReviewStatus === 'Resubmit') {
-                    actionCellMarkup = `<span class="text-rose-400 font-extrabold bg-rose-500/10 px-2.5 py-1 rounded-xl border border-rose-500/20 uppercase tracking-wide select-none">Correction</span>`;
-                } else if (currentReviewStatus === 'Pending' || !currentReviewStatus) {
                     actionCellMarkup = `
-                        <button onclick="openEvaluationModal('${req._id}', '${req.employee_name.replace(/'/g, "\\'")}', '${req.civil_id}')" class="bg-blue-600 hover:bg-blue-500 text-white font-black px-4 py-2 rounded-xl uppercase tracking-wider text-[10px] transition border-none shadow-md shadow-blue-600/10 active:scale-95">
-                            Evaluate
+                        <div class="flex items-center gap-1.5 justify-end">
+                            <span class="text-rose-400 font-extrabold bg-rose-500/10 px-2 py-0.5 rounded-lg border border-rose-500/20 uppercase tracking-wide text-[10px]">Correction</span>
+                            <button onclick="openReviewDrawer('${req._id}', 'medical')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold px-2 py-1 rounded-lg text-[10px] transition">Review 🔍</button>
+                        </div>`;
+                } else if (isPending) {
+                    actionCellMarkup = `
+                        <button onclick="openReviewDrawer('${req._id}', 'medical')" class="bg-blue-600 hover:bg-blue-500 text-white font-black px-4 py-2 rounded-xl uppercase tracking-wider text-[10px] transition border-none shadow-md shadow-blue-600/10 active:scale-95 flex items-center gap-1 ml-auto">
+                            <span>🔍</span> Review & Evaluate
                         </button>`;
                 }
 
+                const isChecked = selectedWorkerIds.has(req._id);
+
                 tr.innerHTML = `
-                    <td class="px-6 py-4 vertical-align-middle">
-                        <div class="font-black text-white text-xs uppercase tracking-wide">${req.employee_name}</div>
+                    <td class="px-4 py-4 text-center vertical-align-middle">
+                        <input type="checkbox" value="${req._id}" ${isPending ? '' : 'disabled opacity-30'} ${isChecked ? 'checked' : ''} onchange="toggleRowSelection(this, '${req._id}')" class="w-4 h-4 rounded bg-slate-900 border-slate-700 text-blue-600 focus:ring-blue-500 cursor-pointer">
+                    </td>
+                    <td class="px-5 py-4 vertical-align-middle">
+                        <div class="flex items-center gap-2">
+                            <span class="font-black text-white text-xs uppercase tracking-wide">${req.employee_name}</span>
+                            ${slaBadge}
+                        </div>
                         <div class="font-mono text-[10px] text-slate-500 font-bold mt-0.5">CIVIL: ${req.civil_id} (${req.nationality || 'Expat'})</div>
                         <div class="text-[10px] text-slate-400 font-medium mt-1">🎂 DOB: ${req.dob ? new Date(req.dob).toLocaleDateString('en-GB') : '--'}</div>
-                        <div class="text-[10px] text-blue-400/80 font-semibold mt-1.5 flex items-center gap-1">
+                        <div class="text-[10px] text-blue-400/80 font-semibold mt-1 flex items-center gap-1">
                             📅 Logged: <span class="text-slate-300 font-mono">${formattedSubmissionDate}</span>
                         </div>
                     </td>
-                    <td class="px-6 py-4 vertical-align-middle">
-                        <div class="text-xs font-extrabold text-slate-300 capitalize">${tradeRole}</div>
+                    <td class="px-5 py-4 vertical-align-middle">
+                        <div class="text-xs font-extrabold text-slate-300 capitalize">${tradeRole} ${isWelder ? '<span class="text-[9px] bg-amber-500/20 text-amber-300 px-1 py-0.2 rounded border border-amber-500/30">WELDER</span>' : ''}</div>
                         <div class="text-[10px] text-slate-500 font-bold mt-0.5">🏭 Firm: ${subName.toUpperCase()}</div>
                         <div class="text-[10px] text-slate-400 font-semibold mt-1">📍 Dest: ${destSite.toUpperCase()} (Bed: ${req.accommodation_type || '--'})</div>
                     </td>
-                    <td class="px-6 py-4 text-center vertical-align-middle" style="text-align: center !important;">
+                    <td class="px-4 py-4 text-center vertical-align-middle">
                         <div class="inline-flex justify-center items-center w-full">
                             <span class="px-2.5 py-1 rounded-xl border text-[10px] uppercase font-black tracking-wider ${urgencyBadge} select-none">
                                 ${req.urgency || 'Normal'}
                             </span>
                         </div>
                     </td>
-                    <td class="px-6 py-4 text-center vertical-align-middle" style="text-align: center !important;">
+                    <td class="px-4 py-4 text-center vertical-align-middle">
                         <div class="flex gap-1.5 justify-center items-center flex-wrap w-full">
-                            <a href="${reviewDocUrl}" target="_medic_view" class="bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2 py-1 rounded-xl font-black tracking-wide hover:bg-blue-600 hover:text-white transition text-[10px] border-none">${isHseReviewRole ? 'HSE PDF' : 'Medical PDF'}</a>
+                            <button type="button" onclick="openReviewDrawer('${req._id}', 'medical')" class="bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2 py-1 rounded-xl font-black tracking-wide hover:bg-blue-600 hover:text-white transition text-[10px] border-none">Medical PDF</button>
+                            <button type="button" onclick="openReviewDrawer('${req._id}', 'hse')" class="bg-slate-800 text-slate-300 border border-slate-700 px-2 py-1 rounded-xl font-bold tracking-wide hover:bg-slate-700 hover:text-white transition text-[10px] border-none">HSE PDF</button>
                             ${wqtMarkup}
                         </div>
                     </td>
-                    <td class="px-6 py-4 text-center vertical-align-middle" style="text-align: center !important;">
-                        <div class="inline-flex justify-center items-center w-full">
-                            ${actionCellMarkup}
-                        </div>
+                    <td class="px-5 py-4 text-right vertical-align-middle">
+                        ${actionCellMarkup}
                     </td>
                 `;
                 tbody.appendChild(tr);
             });
         }
-        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-        // TRANSACTION DISPATCHERS: SAVES NOTES AND CLOSES MODALS CLEANLY
-        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-        function openEvaluationModal(id, name, civilId) {
-            document.getElementById('targetRequestId').value = id;
-            document.getElementById('modalWorkerName').innerText = name;
-            document.getElementById('modalCivilId').innerText = `CIVIL ID PARAMETER REFERENCE: ${civilId}`;
-            document.getElementById('medic_notes').value = '';
 
-            const titleText = document.getElementById('evaluationTitleText');
-            const titleIcon = document.getElementById('evaluationTitleIcon');
-            const approveLabel = document.getElementById('approveButtonLabel');
-            const resubmitLabel = document.getElementById('resubmitButtonLabel');
-
-            if (isHseReviewRole) {
-                if (titleText) titleText.textContent = 'Process HSE Clearance';
-                if (titleIcon) titleIcon.textContent = '🛡️';
-                if (approveLabel) approveLabel.textContent = 'Approve HSE';
-                if (resubmitLabel) resubmitLabel.textContent = 'Request HSE Correction';
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // BATCH CLEARANCE SELECTION MANAGEMENT
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function toggleRowSelection(cb, reqId) {
+            if (cb.checked) {
+                selectedWorkerIds.add(reqId);
             } else {
-                if (titleText) titleText.textContent = 'Process Health Clearance';
-                if (titleIcon) titleIcon.textContent = '🩺';
-                if (approveLabel) approveLabel.textContent = 'Pass Medical';
-                if (resubmitLabel) resubmitLabel.textContent = 'Order Resubmit';
+                selectedWorkerIds.delete(reqId);
             }
+            updateBatchToolbar();
+        }
+
+        function toggleSelectAllRows(masterCheckbox) {
+            const tableCheckboxes = document.querySelectorAll('#medicTableBody input[type="checkbox"]:not(:disabled)');
+            tableCheckboxes.forEach(cb => {
+                cb.checked = masterCheckbox.checked;
+                if (masterCheckbox.checked) {
+                    selectedWorkerIds.add(cb.value);
+                } else {
+                    selectedWorkerIds.delete(cb.value);
+                }
+            });
+            updateBatchToolbar();
+        }
+
+        function clearSelectedCheckboxes() {
+            selectedWorkerIds.clear();
+            const tableCheckboxes = document.querySelectorAll('#medicTableBody input[type="checkbox"]');
+            tableCheckboxes.forEach(cb => cb.checked = false);
+            const masterCheckbox = document.getElementById('selectAllCheckbox');
+            if (masterCheckbox) masterCheckbox.checked = false;
+            updateBatchToolbar();
+        }
+
+        function updateBatchToolbar() {
+            const toolbar = document.getElementById('batchClearanceBar');
+            const countBadge = document.getElementById('batchCountBadge');
+            const btnLabel = document.getElementById('batchApproveLabel');
+            const count = selectedWorkerIds.size;
+
+            if (toolbar) {
+                if (count > 0) {
+                    toolbar.classList.remove('hidden');
+                    if (countBadge) countBadge.textContent = count;
+                    if (btnLabel) btnLabel.textContent = `Batch Pass Medical (${count})`;
+                } else {
+                    toolbar.classList.add('hidden');
+                }
+            }
+        }
+
+        async function executeBatchApprove(department) {
+            if (!selectedWorkerIds.size) return;
+            const count = selectedWorkerIds.size;
             
-            const modal = document.getElementById('evaluationModal');
-            if (modal) modal.classList.remove('hidden');
-        }
-
-        function closeEvaluationModal() {
-            const modal = document.getElementById('evaluationModal');
-            if (modal) modal.classList.add('hidden');
-        }
-
-        async function submitMedicDecision(decisionValue) {
-            const requestId = document.getElementById('targetRequestId').value;
-            const comments = document.getElementById('medic_notes').value.trim();
-
-            if (!comments) {
-                showAlert(isHseReviewRole ? "HSE review notes are mandatory fields." : "Clinical evaluation notes are mandatory fields.", "error");
-                return;
-            }
+            const confirmed = await openProfessionalConfirm(
+                `Are you sure you want to pass clinical verification for all ${count} selected worker requests at once?`,
+                `Batch Approve (${count} Personnel)`
+            );
+            if (!confirmed) return;
 
             try {
-                if (isHseReviewRole) {
-                    const res = await fetch('/admin-review/hse/evaluate', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                        body: JSON.stringify({ requestId, department: 'HSE', action: decisionValue === 'Approved' ? 'Approved' : 'Resubmit', comment: comments })
-                    });
-                    const data = await res.json();
-                    if (!res.ok) throw new Error(data.message);
-
-                    showAlert(`HSE verdict logged successfully! Status marked as: ${decisionValue}`, "success");
-                    closeEvaluationModal();
-                    await fetchActiveMedicReviewQueue();
-                    return;
-                }
-
-                const res = await fetch('/admin-review/medic/evaluate', {
+                const res = await fetch('/admin-review/batch-approve', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({ requestId, decision: decisionValue, comments })
+                    body: JSON.stringify({
+                        requestIds: Array.from(selectedWorkerIds),
+                        department: department || 'Medic',
+                        comment: 'Batch approved by Site Clinic in queue pass'
+                    })
                 });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.message);
 
-                showAlert(`Clinical verdict logged successfully! Status marked as: ${decisionValue}`, "success");
-                closeEvaluationModal();
-                await fetchActiveMedicReviewQueue(); 
-            } catch (err) { showAlert(err.message, "error"); }
+                showAlert(data.message || `Successfully batch approved ${count} workers!`, 'success');
+                selectedWorkerIds.clear();
+                updateBatchToolbar();
+                await fetchActiveMedicReviewQueue();
+            } catch (err) {
+                showAlert(err.message, 'error');
+            }
         }
 
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // SPLIT-SCREEN REVIEW DRAWER CONTROLLER
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function openReviewDrawer(requestId, docType = 'medical') {
+            const req = pendingMobilizationsDataset.find(r => r._id === requestId);
+            if (!req) {
+                showAlert("Unable to locate worker mobilization profile context.", "error");
+                return;
+            }
+
+            activeDrawerRequest = req;
+            activeDrawerDocType = docType;
+
+            // Populate Header Details
+            document.getElementById('drawerWorkerName').textContent = req.employee_name || 'Worker Evaluation';
+            document.getElementById('drawerCivilIdBadge').textContent = `CIVIL: ${req.civil_id || 'N/A'}`;
+            document.getElementById('drawerSlaBadge').innerHTML = buildSlaBadge(req.createdAt, req.urgency);
+
+            const trade = req.designation_id ? (req.designation_id.title || 'General') : 'General';
+            const site = req.target_site_id ? (req.target_site_id.site_name || 'Active Site') : 'Active Site';
+            const sub = req.sub_company_id ? (req.sub_company_id.supplier_name || 'Subcontractor') : 'Subcontractor';
+            document.getElementById('drawerWorkerSubtitle').textContent = `${trade.toUpperCase()} • ${site.toUpperCase()} • ${sub.toUpperCase()}`;
+
+            // Populate Dossier
+            document.getElementById('drawerTrade').textContent = trade;
+            document.getElementById('drawerSite').textContent = `${site} (${req.target_site_id && req.target_site_id.location ? req.target_site_id.location : 'Oman'})`;
+            document.getElementById('drawerSupplier').textContent = sub;
+            document.getElementById('drawerBed').textContent = req.accommodation_type || 'Unspecified';
+            document.getElementById('drawerNationalityDob').textContent = `${req.nationality || 'Expatriate'} / ${req.dob ? new Date(req.dob).toLocaleDateString('en-GB') : '--'}`;
+            document.getElementById('drawerCivilExpire').textContent = req.civil_expire ? new Date(req.civil_expire).toLocaleDateString('en-GB') : '--';
+            document.getElementById('drawerMobile').textContent = req.mobile_number || 'N/A';
+            document.getElementById('drawerSponsor').textContent = req.sponsor_company || 'N/A';
+
+            // Urgency Pill
+            const urgBadge = document.getElementById('drawerUrgencyBadge');
+            if (urgBadge) {
+                urgBadge.textContent = req.urgency || 'Normal';
+                if (req.urgency === 'Urgent') urgBadge.className = 'px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/20';
+                else if (req.urgency && req.urgency.includes('Critical')) urgBadge.className = 'px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-400 border border-rose-500/20 animate-pulse';
+                else urgBadge.className = 'px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-slate-800 text-slate-400 border border-slate-700';
+            }
+
+            // Gate Badges
+            document.getElementById('drawerGateMedical').textContent = req.medical_status || 'Pending';
+            document.getElementById('drawerGateMedical').className = `font-black text-[11px] block mt-1 ${req.medical_status === 'Approved' ? 'text-emerald-400' : (req.medical_status === 'Resubmit' ? 'text-rose-400' : 'text-amber-400')}`;
+
+            document.getElementById('drawerGateHse').textContent = req.hse_status || 'Pending';
+            document.getElementById('drawerGateHse').className = `font-black text-[11px] block mt-1 ${req.hse_status === 'Approved' ? 'text-emerald-400' : (req.hse_status === 'Resubmit' ? 'text-rose-400' : 'text-slate-400')}`;
+
+            const isWelder = req.designation_id && req.designation_id.title && /welder/i.test(req.designation_id.title);
+            const wqtTab = document.getElementById('tabDocWqt');
+            if (isWelder && req.wqt_file_url) {
+                if (wqtTab) wqtTab.classList.remove('hidden');
+                document.getElementById('drawerGateWqt').textContent = req.wqt_status || 'Pending';
+                document.getElementById('drawerGateWqt').className = `font-black text-[11px] block mt-1 ${req.wqt_status === 'Approved' ? 'text-emerald-400' : (req.wqt_status === 'Resubmit' ? 'text-rose-400' : 'text-amber-400')}`;
+            } else {
+                if (wqtTab) wqtTab.classList.add('hidden');
+                document.getElementById('drawerGateWqt').textContent = 'Not Required';
+                document.getElementById('drawerGateWqt').className = 'font-bold text-[11px] block mt-1 text-slate-500';
+            }
+
+            // Reset notes textarea
+            document.getElementById('drawerReviewNotes').value = '';
+
+            // Switch to requested document view
+            switchDrawerDocument(docType);
+
+            // Open drawer
+            const drawer = document.getElementById('splitReviewDrawer');
+            if (drawer) {
+                drawer.classList.remove('hidden');
+            }
+        }
+
+        function closeReviewDrawer() {
+            const drawer = document.getElementById('splitReviewDrawer');
+            if (drawer) {
+                drawer.classList.add('hidden');
+            }
+            const iframe = document.getElementById('drawerPdfIframe');
+            if (iframe) iframe.src = 'about:blank';
+            activeDrawerRequest = null;
+        }
+
+        function switchDrawerDocument(docType) {
+            if (!activeDrawerRequest) return;
+            activeDrawerDocType = docType;
+
+            const tMed = document.getElementById('tabDocMedical');
+            const tHse = document.getElementById('tabDocHse');
+            const tWqt = document.getElementById('tabDocWqt');
+
+            const activeBtnClass = "px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition bg-blue-600 text-white shadow border-none flex items-center gap-1.5";
+            const inactiveBtnClass = "px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200 border-none flex items-center gap-1.5";
+
+            if (tMed) tMed.className = (docType === 'medical' ? activeBtnClass : inactiveBtnClass);
+            if (tHse) tHse.className = (docType === 'hse' ? activeBtnClass : inactiveBtnClass);
+            if (tWqt) tWqt.className = (docType === 'wqt' ? activeBtnClass : inactiveBtnClass);
+
+            let targetUrl = '';
+            let docLabel = '';
+
+            if (docType === 'medical') {
+                targetUrl = activeDrawerRequest.medical_file_url || '';
+                docLabel = 'Fit-For-Duty Medical Certificate (PDF)';
+            } else if (docType === 'hse') {
+                targetUrl = activeDrawerRequest.hse_file_url || '';
+                docLabel = 'HSE Induction Clearance (PDF)';
+            } else if (docType === 'wqt') {
+                targetUrl = activeDrawerRequest.wqt_file_url || '';
+                docLabel = 'Welder Qualification Test (WQT Card PDF)';
+            }
+
+            document.getElementById('drawerDocLabel').innerHTML = `<span>📄</span> Viewing: ${docLabel}`;
+
+            const iframe = document.getElementById('drawerPdfIframe');
+            const fallback = document.getElementById('drawerPdfFallback');
+            const externalLink = document.getElementById('drawerExternalLink');
+
+            if (targetUrl && targetUrl !== '#' && targetUrl !== '') {
+                // Ensure query token is passed for browser iframe authorization
+                const authenticatedUrl = targetUrl.includes('?') 
+                    ? `${targetUrl}&token=${encodeURIComponent(token)}`
+                    : `${targetUrl}?token=${encodeURIComponent(token)}`;
+
+                if (iframe) {
+                    iframe.classList.remove('hidden');
+                    iframe.src = authenticatedUrl;
+                }
+                if (fallback) fallback.classList.add('hidden');
+                if (externalLink) externalLink.href = authenticatedUrl;
+            } else {
+                if (iframe) {
+                    iframe.classList.add('hidden');
+                    iframe.src = 'about:blank';
+                }
+                if (fallback) fallback.classList.remove('hidden');
+                if (externalLink) externalLink.href = '#';
+            }
+        }
+
+        // Quick Resubmit Reason Chip Inserter
+        function insertReasonChip(reasonText) {
+            const textarea = document.getElementById('drawerReviewNotes');
+            if (!textarea) return;
+            const current = textarea.value.trim();
+            if (!current) {
+                textarea.value = reasonText;
+            } else if (!current.includes(reasonText)) {
+                textarea.value = `${current}; ${reasonText}`;
+            }
+            textarea.focus();
+        }
+
+        // Submit Evaluation from Drawer
+        async function submitDrawerDecision(decisionValue) {
+            if (!activeDrawerRequest) return;
+            const requestId = activeDrawerRequest._id;
+            const comments = document.getElementById('drawerReviewNotes').value.trim();
+
+            if (decisionValue === 'Resubmit' && !comments) {
+                showAlert("Please select or enter the specific required correction notes.", "error");
+                return;
+            }
+
+            if (decisionValue === 'Rejected') {
+                const confirmed = await openProfessionalConfirm(
+                    `Are you sure you want to completely reject the application for ${activeDrawerRequest.employee_name}? This permanently stops this deployment packet.`,
+                    "Reject Workforce Application"
+                );
+                if (!confirmed) return;
+            }
+
+            const verdictNotes = comments || (decisionValue === 'Approved' ? 'Clinical requirements verified and passed by Site Medic.' : 'Application rejected by Site Clinic.');
+
+            try {
+                const res = await fetch('/admin-review/medic/evaluate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({
+                        requestId,
+                        decision: decisionValue === 'Approved' ? 'Approved' : (decisionValue === 'Resubmit' ? 'Resubmit for Medic' : 'Rejected'),
+                        comments: verdictNotes
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message);
+
+                showAlert(`Clinical verdict logged successfully: ${decisionValue}!`, "success");
+                closeReviewDrawer();
+                await fetchActiveMedicReviewQueue();
+            } catch (err) {
+                showAlert(err.message, "error");
+            }
+        }
+
+        // Close on ESC key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeReviewDrawer();
+            }
+        });
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // UNIVERSAL OVERLAY TOAST POPUP
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         function showAlert(msg, type) {
             const sb = document.getElementById('statusBox'); if (!sb) return;
             sb.innerText = msg;
@@ -433,11 +885,15 @@
         }
 
         async function handleSystemLogout() {
+            if (typeof window.handleLogout === 'function') return window.handleLogout();
+            try {
+                await fetch('/user/logout', { method: 'POST', headers: token ? { 'Authorization': `Bearer ${token}` } : {} });
+            } catch (_) {}
             localStorage.clear(); window.location.href = "/user/login-page";
         }
 
-        // ⚡ FIXED: Wrapped inside DOMContentLoaded event listener to prevent execution races
         window.addEventListener('DOMContentLoaded', () => {
+            applyRoleSpecificLayout();
             fetchActiveMedicReviewQueue();
         });
     </script>

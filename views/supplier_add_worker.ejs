@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAS_SUBCON - Mobilize Personnel</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
+    <script src="/js/auth_guard.js"></script>
+    <script src="/js/professional_ui.js"></script>
+    <link rel="stylesheet" href="/css/theme.css">
+    <link rel="stylesheet" href="/css/company_brand.css">
+    <script src="/js/theme_manager.js"></script>
+    <script src="/js/company_brand.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+                }
+            }
+        };
+    </script>
+</head>
+<body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0">
+    <!-- GLOBAL LOADER -->
+    <div id="portalGlobalLoader" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[100] flex-col items-center justify-center gap-4 transition-all duration-300" style="display: none;">
+        <div class="relative w-16 h-16 flex items-center justify-center">
+            <div class="absolute inset-0 rounded-full border-4 border-slate-800 border-t-emerald-500 animate-spin"></div>
+            <div class="w-8 h-8 rounded-full border-4 border-slate-900 border-b-blue-400 animate-spin" style="animation-duration: 1s; animation-direction: reverse;"></div>
+        </div>
+        <div class="text-center space-y-1">
+            <h4 class="text-sm font-black uppercase tracking-widest text-white animate-pulse">Streaming Workforce Assets</h4>
+            <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Uploading physical document PDFs into local storage disks...</p>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="statusBox" class="hidden fixed top-6 left-1/2 -translate-x-1/2 z-50 p-4 rounded-xl text-xs font-black uppercase tracking-widest text-center shadow-2xl border transition-all duration-300 transform scale-95 opacity-0" style="min-width: min(22rem, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); pointer-events: none;"></div>
+
+    <div class="flex flex-col w-full min-h-screen items-stretch justify-start bg-slate-900">
+        <!-- TOP NAVIGATION HEADER WITH OFFICIAL SAS LOGO -->
+        <header class="bg-slate-950 border-b border-slate-800 px-6 py-4 shadow-lg w-full shrink-0">
+            <div class="max-w-7xl mx-auto flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div class="flex items-center gap-3">
+                    <a href="/user/dashboard-view" class="sas-nav-logo-badge" title="SEEH AL SARYA Engineering LLC" data-company-brand="true">
+                        <img src="/images/sas-subcon-logo.svg" alt="SEEH AL SARYA Logo" class="sas-nav-logo-img">
+                    </a>
+                    <div>
+                        <h1 class="text-2xl font-black tracking-tight text-white flex items-center gap-2">
+                            <span>SAS_SUBCON</span>
+                            <span class="text-xs bg-emerald-500/20 text-emerald-400 font-bold px-2 py-0.5 rounded border border-emerald-500/30">Mobilize Worker</span>
+                        </h1>
+                        <p class="text-xs text-slate-400 font-medium mt-0.5">Personnel Registration & Document Submission</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <nav class="flex flex-wrap items-center gap-2">
+                        <a href="/mobilization/portal" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition flex items-center gap-1.5">
+                            <span>📋</span> Submissions
+                        </a>
+                        <a href="/mobilization/add-worker" class="bg-emerald-600/20 text-emerald-300 text-xs font-bold px-3 py-2 rounded-xl border border-emerald-500/30 transition flex items-center gap-1.5">
+                            <span>➕</span> Single Entry
+                        </a>
+                        <a href="/mobilization/bulk-upload" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition flex items-center gap-1.5">
+                            <span>📁</span> Bulk Excel
+                        </a>
+                    </nav>
+                    <button onclick="handleLogout()" 
+                        class="bg-slate-800 hover:bg-rose-600/20 hover:text-rose-400 hover:border-rose-500/30 text-slate-200 text-xs font-bold px-4 py-2 rounded-xl transition border border-slate-700 shadow-md active:scale-[0.98]">
+                        Disconnect Session
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- MAIN WORKSPACE -->
+        <main class="max-w-5xl w-full mx-auto p-4 md:p-6 flex-1 bg-slate-900">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                <div>
+                    <a href="/mobilization/portal" class="text-xs text-slate-400 hover:text-slate-200 font-bold transition flex items-center gap-1 mb-2">
+                        <span>←</span> Back to Submissions Registry
+                    </a>
+                    <h2 class="text-2xl font-black text-white flex items-center gap-2">
+                        <span>👤</span> Mobilize Personnel Packet
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1">Register a single field worker profile with verified medical, HSE, and trade certificates.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <a href="/mobilization/bulk-upload" class="bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 px-3 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                        <span>📁</span> Need to upload multiple workers? Use Bulk Loader →
+                    </a>
+                </div>
+            </div>
+
+            <section class="bg-slate-950 p-6 md:p-8 rounded-3xl border border-slate-800 shadow-2xl">
+                <form id="mobilizationForm" class="space-y-6">
+                    <!-- SECTION 1: PERSONAL BIODATA -->
+                    <div>
+                        <h4 class="text-xs uppercase tracking-[0.2em] text-emerald-400 font-bold mb-4 pb-2 border-b border-slate-800/80 flex items-center gap-2">
+                            <span>1.</span> Worker Biodata & Identification
+                        </h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Oman Civil ID Number <span class="text-rose-400">*</span></label>
+                                <input type="text" id="civil_id" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition font-mono" placeholder="e.g., 10928374">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Full Employee Name <span class="text-rose-400">*</span></label>
+                                <input type="text" id="employee_name" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition" placeholder="As stated on Oman Civil ID">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Employee Nationality <span class="text-rose-400">*</span></label>
+                                <select id="nationality" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                                    <option value="" disabled selected>Select Nationality...</option>
+                                    <option value="Omani">🇴🇲 Omani</option>
+                                    <option value="Indian">🇮🇳 Indian</option>
+                                    <option value="Pakistani">🇵🇰 Pakistani</option>
+                                    <option value="Bangladeshi">🇧🇩 Bangladeshi</option>
+                                    <option value="Egyptian">🇪🇬 Egyptian</option>
+                                    <option value="Filipino">🇵🇭 Filipino</option>
+                                    <option value="Other">🌍 Other / Expatriate</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Date of Birth <span class="text-rose-400">*</span></label>
+                                <input type="date" id="dob" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Contact Mobile Number <span class="text-rose-400">*</span></label>
+                                <input type="text" id="mobile_number" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition" placeholder="e.g., 99445566">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Civil ID Expiry Date <span class="text-rose-400">*</span></label>
+                                <input type="date" id="civil_expire" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 2: DEPLOYMENT ALLOCATION -->
+                    <div>
+                        <h4 class="text-xs uppercase tracking-[0.2em] text-cyan-400 font-bold mb-4 pb-2 border-b border-slate-800/80 flex items-center gap-2">
+                            <span>2.</span> Trade & Deployment Site Allocation
+                        </h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Trade Designation <span class="text-rose-400">*</span></label>
+                                <select id="designation_id" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                                    <option value="" disabled selected>Loading Active Designations...</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Target Worksite <span class="text-rose-400">*</span></label>
+                                <select id="target_site_id" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                                    <option value="" disabled selected>Loading Active Work Sites...</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Lodging / Room Allocation <span class="text-rose-400">*</span></label>
+                                <select id="accommodation_type" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                                    <option value="" disabled selected>Select Room Tier...</option>
+                                    <option value="1SS">1SS (Single Senior)</option>
+                                    <option value="2SS">2SS (Double Senior)</option>
+                                    <option value="3SS">3SS (Triple Senior)</option>
+                                    <option value="1JS">1JS (Single Junior)</option>
+                                    <option value="2JS">2JS (Double Junior)</option>
+                                    <option value="3JS">3JS (Triple Junior)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Sponsor Company Name <span class="text-rose-400">*</span></label>
+                                <input type="text" id="sponsor_company" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition" placeholder="Visa Sponsor / Labor Card Company">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Processing Priority Tier</label>
+                                <select id="urgency" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                                    <option value="Normal">Normal Priority Processing</option>
+                                    <option value="Urgent">Urgent Priority Processing</option>
+                                    <option value="Critical Emergency">Critical Emergency Flight Priority</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Operational Remarks</label>
+                                <input type="text" id="remarks" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition" placeholder="Optional notes for reviewers...">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 3: PHYSICAL DOCUMENTS ATTACHMENT -->
+                    <div>
+                        <h4 class="text-xs uppercase tracking-[0.2em] text-amber-400 font-bold mb-4 pb-2 border-b border-slate-800/80 flex items-center gap-2">
+                            <span>3.</span> Compliance Document Attachments (PDF)
+                        </h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div class="bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Fit-For-Duty Medical Certificate (PDF) <span class="text-rose-400">*</span></label>
+                                <input type="file" id="medical_file" name="medical_file" accept="application/pdf" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                                <p class="text-[10px] text-slate-500 font-semibold mt-1.5">⚠️ Required PDF. Max size: 5 MB.</p>
+                            </div>
+                            <div class="bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">HSE Induction Clearance (PDF) <span class="text-rose-400">*</span></label>
+                                <input type="file" id="hse_file" name="hse_file" accept="application/pdf" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                                <p class="text-[10px] text-slate-500 font-semibold mt-1.5">⚠️ Required PDF. Max size: 5 MB.</p>
+                            </div>
+                        </div>
+
+                        <!-- WELDER WQT SLOT -->
+                        <div id="wqt_wrapper" class="mt-4 bg-rose-950/20 p-4 rounded-2xl border border-rose-900/50 hidden">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-rose-300 mb-1.5">Welder Qualification Card (WQT PDF) <span class="text-rose-400">*</span></label>
+                            <input type="file" id="wqt_file" name="wqt_file" accept="application/pdf" class="w-full bg-slate-950 border border-rose-900 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-rose-500 outline-none transition">
+                            <p class="text-[10px] text-rose-400/80 font-semibold mt-1.5">⚠️ Mandatory for Welder classifications. Max size: 5 MB.</p>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-800">
+                        <a href="/mobilization/portal" class="text-xs font-bold text-slate-400 hover:text-slate-200 uppercase tracking-wider">
+                            Cancel & Return
+                        </a>
+                        <button type="submit" id="submitBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3.5 px-8 rounded-xl text-xs uppercase tracking-widest transition shadow-lg shadow-emerald-600/20 active:scale-[0.98]">
+                            Submit Worker Packet
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = "/user/login-page";
+
+        function showAlert(msg, type) {
+            const sb = document.getElementById('statusBox');
+            if (!sb) return;
+            sb.innerText = msg;
+            sb.style.backgroundColor = '#020617';
+            sb.style.color = (type === 'success') ? '#34d399' : '#f87171';
+            sb.style.borderColor = (type === 'success') ? 'rgba(16, 185, 129, 0.3)' : 'rgba(244, 63, 94, 0.3)';
+            sb.classList.remove('hidden', 'scale-95', 'opacity-0');
+            sb.classList.add('scale-100', 'opacity-100');
+            setTimeout(() => {
+                sb.classList.remove('scale-100', 'opacity-100');
+                sb.classList.add('scale-95', 'opacity-0');
+                setTimeout(() => sb.classList.add('hidden'), 300);
+            }, 3500);
+        }
+
+        async function populateDropdowns() {
+            try {
+                // Populate Designations
+                const desigRes = await fetch('/designation/all', { headers: { 'Authorization': `Bearer ${token}` } });
+                const desigData = await desigRes.json();
+                const desigSelect = document.getElementById('designation_id');
+                if (desigSelect && desigData.designations) {
+                    desigSelect.innerHTML = '<option value="" disabled selected>Select Risk Category Role...</option>' +
+                        desigData.designations.filter(d => d.status !== 'Inactive').map(d =>
+                            `<option value="${d._id}">🛠️ ${d.title.toUpperCase()} [Risk: ${d.risk_level}]</option>`
+                        ).join('');
+                }
+
+                // Populate Sites
+                const siteRes = await fetch('/site/all', { headers: { 'Authorization': `Bearer ${token}` } });
+                const siteData = await siteRes.json();
+                const siteSelect = document.getElementById('target_site_id');
+                if (siteSelect && siteData.sites) {
+                    siteSelect.innerHTML = '<option value="" disabled selected>Select Target Camp Location...</option>' +
+                        siteData.sites.filter(s => s.status !== 'Inactive').map(s =>
+                            `<option value="${s._id}">📍 ${s.site_name.toUpperCase()} [${s.location || 'Oman'}]</option>`
+                        ).join('');
+                }
+            } catch (err) {
+                showAlert('Failed to load designations and sites list.', 'error');
+            }
+        }
+
+        const desigSelect = document.getElementById('designation_id');
+        if (desigSelect) {
+            desigSelect.addEventListener('change', function () {
+                const text = this.options[this.selectedIndex].text.toLowerCase();
+                const wqtWrapper = document.getElementById('wqt_wrapper');
+                const wqtInput = document.getElementById('wqt_file');
+                if (text.includes('welder')) {
+                    wqtWrapper.classList.remove('hidden');
+                    if (wqtInput) wqtInput.required = true;
+                } else {
+                    wqtWrapper.classList.add('hidden');
+                    if (wqtInput) {
+                        wqtInput.required = false;
+                        wqtInput.value = '';
+                    }
+                }
+            });
+        }
+
+        document.getElementById('mobilizationForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const submitBtn = document.getElementById('submitBtn');
+            const loader = document.getElementById('portalGlobalLoader');
+
+            const formData = new FormData();
+            const appendField = (id) => {
+                const el = document.getElementById(id);
+                if (el && el.value) formData.append(id, el.value.trim());
+            };
+
+            ['civil_id', 'employee_name', 'nationality', 'dob', 'mobile_number', 'civil_expire',
+             'designation_id', 'accommodation_type', 'target_site_id', 'sponsor_company', 'urgency', 'remarks'].forEach(appendField);
+
+            const medFile = document.getElementById('medical_file').files[0];
+            const hseFile = document.getElementById('hse_file').files[0];
+            const wqtFile = document.getElementById('wqt_file') ? document.getElementById('wqt_file').files[0] : null;
+
+            if (medFile) formData.append('medical_file', medFile);
+            if (hseFile) formData.append('hse_file', hseFile);
+            if (wqtFile) formData.append('wqt_file', wqtFile);
+
+            try {
+                if (submitBtn) { submitBtn.disabled = true; submitBtn.innerText = 'Transmitting...'; }
+                if (loader) { loader.classList.remove('hidden'); loader.style.display = 'flex'; }
+
+                const res = await fetch('/mobilization/submit-worker', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` },
+                    body: formData
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Worker mobilization registration failed.');
+
+                showAlert('Worker package registered successfully!', 'success');
+                setTimeout(() => {
+                    window.location.href = '/mobilization/portal';
+                }, 1200);
+            } catch (err) {
+                showAlert(err.message, 'error');
+            } finally {
+                if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = 'Submit Worker Packet'; }
+                if (loader) { loader.classList.add('hidden'); loader.style.display = 'none'; }
+            }
+        });
+
+        populateDropdowns();
+    </script>
+</body>
+</html>

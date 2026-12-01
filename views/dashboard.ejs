@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SAS_SUBCON - Role Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
   <link rel="stylesheet" href="/css/dashboard.css">
   <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script><script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -21,6 +22,9 @@
     <header class="dashboard-header bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 border border-slate-800 rounded-3xl p-6 shadow-2xl shadow-slate-950/30 mb-6">
       <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5">
         <div class="flex items-center gap-4">
+          <a href="/user/dashboard-view" class="sas-nav-logo-badge" title="SEEH AL SARYA Engineering LLC" data-company-brand="true">
+            <img src="/images/sas-subcon-logo.svg" alt="SAS Logo" class="sas-nav-logo-img">
+          </a>
           <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-500 text-lg font-black text-slate-950 shadow-lg shadow-emerald-500/20">
             <%= (user && user.name ? user.name.charAt(0).toUpperCase() : 'U') %>
           </div>
@@ -94,7 +98,7 @@
                   <th class="px-3 py-3">Site / Supplier</th>
                   <th class="px-3 py-3">Gate Status</th>
                   <th class="px-3 py-3">Document Review</th>
-                  <th class="px-3 py-3">Approval</th>
+                  <th class="px-3 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody id="hoPendingTableBody" class="text-sm text-slate-200"></tbody>
@@ -109,7 +113,7 @@
                   <th class="px-3 py-3">Site / Supplier</th>
                   <th class="px-3 py-3">Final Status</th>
                   <th class="px-3 py-3">Document Review</th>
-                  <th class="px-3 py-3">Details</th>
+                  <th class="px-3 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody id="hoCompletedTableBody" class="text-sm text-slate-200"></tbody>
@@ -257,12 +261,25 @@
           <div id="modalHistory" class="space-y-3 max-h-64 overflow-y-auto pr-2"></div>
         </div>
 
+        <div id="hoActiveConflictBanner" class="bg-rose-950/40 border border-rose-500/50 rounded-2xl p-4 text-xs text-rose-300 hidden mb-4">
+          <div class="flex items-center gap-2 font-bold mb-1">
+            <span>⚠️</span>
+            <span>CRITICAL HO WARNING: Civil ID Active at Another Worksite</span>
+          </div>
+          <p id="hoActiveConflictMsg">--</p>
+        </div>
         <div id="hoApprovalFormWrap" class="bg-slate-950 border border-slate-800 rounded-2xl p-5 hidden">
           <h4 class="text-xs uppercase tracking-[0.25em] text-emerald-400 font-bold mb-4">Final HO Approval</h4>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label class="block text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">Subcon ID</label>
-              <input id="hoSubconIdInput" type="text" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Enter assigned Subcon ID" />
+              <div class="flex gap-2">
+                <input id="hoSubconIdInput" type="text" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-emerald-300 uppercase" placeholder="SAS-<SITECODE>-<YEAR>-<4DIGIT>" />
+                <button type="button" onclick="autoGenerateSubconIdForModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-3.5 py-2 rounded-xl uppercase tracking-wider transition whitespace-nowrap shadow-lg shadow-emerald-900/30 flex items-center gap-1">
+                  <span>⚡ Auto</span>
+                </button>
+              </div>
+              <p class="text-[10px] text-slate-500 mt-1 font-mono">Format: SAS-&lt;SITECODE&gt;-&lt;YEAR&gt;-&lt;4DIGIT&gt;</p>
             </div>
             <div>
               <label class="block text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">Approval Note</label>
@@ -273,7 +290,46 @@
             <button onclick="submitHoApproval()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider px-5 py-3 rounded-xl transition">Approve at Head Office</button>
           </div>
         </div>
+
+        <div id="hoWithdrawFormWrap" class="bg-rose-950/20 border border-rose-500/30 rounded-2xl p-5 hidden">
+          <h4 class="text-xs uppercase tracking-[0.25em] text-rose-400 font-bold mb-3">Withdraw Application</h4>
+          <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-end">
+            <div class="flex-1">
+              <label class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">Withdrawal Comment <span class="text-rose-400">*</span></label>
+              <input id="hoModalWithdrawComment" type="text" class="w-full bg-slate-900 border border-rose-500/30 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:ring-2 focus:ring-rose-500" placeholder="Enter reason for withdrawing this application..." />
+            </div>
+            <button type="button" onclick="submitHoModalWithdraw()" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-black uppercase tracking-wider px-5 py-3 rounded-xl transition whitespace-nowrap">Withdraw with Comment</button>
+          </div>
+        </div>
       </div>
+    </div>
+  </div>
+
+  <!-- HO / DEVELOPER QUICK WITHDRAW MODAL -->
+  <div id="hoWithdrawModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[70] p-4 flex items-center justify-center" style="display: none;" onclick="if (event.target === this) closeHoWithdrawModal();">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-md p-6 shadow-2xl space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.22em] text-rose-400 font-bold">Administrative Override</p>
+          <h3 class="text-lg font-black text-white mt-0.5">Withdraw Application</h3>
+        </div>
+        <button type="button" onclick="closeHoWithdrawModal()" class="bg-slate-800 text-slate-300 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold">ESC</button>
+      </div>
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+        <div id="hoWithdrawWorkerName" class="text-sm font-black text-rose-300">--</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">Cancels this packet and records your audit comment.</div>
+      </div>
+      <form onsubmit="event.preventDefault(); executeHoWithdraw();" class="space-y-4">
+        <input type="hidden" id="hoWithdrawRequestId" />
+        <div>
+          <label class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">Withdrawal Comment <span class="text-rose-400">*</span></label>
+          <textarea id="hoWithdrawCommentInput" rows="3" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:ring-2 focus:ring-rose-500" placeholder="Enter reason for withdrawal..."></textarea>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="closeHoWithdrawModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold uppercase tracking-wider px-4 py-2.5 rounded-xl">Cancel</button>
+          <button type="submit" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-black uppercase tracking-wider px-5 py-2.5 rounded-xl">Confirm Withdraw</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -373,10 +429,11 @@
                 <div class="text-[10px] text-slate-400 uppercase tracking-wider">Medical / HSE / WQT</div>
                 <div class="text-xs text-slate-200 mt-1">${reviewSummary}</div>
               </td>
-              <td class="px-3 py-4">
-                <div class="flex gap-2">
-                  <button onclick="openHoModal('${request._id}')" class="bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-black uppercase tracking-wider px-3 py-2 rounded-lg transition">View</button>
-                  <button onclick="approveHoRequest('${request._id}')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black uppercase tracking-wider px-3 py-2 rounded-lg transition">Approve</button>
+              <td class="px-3 py-4 text-right">
+                <div class="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                  <button onclick="openHoModal('${request._id}')" class="bg-blue-600/15 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-lg transition">View</button>
+                  <button onclick="approveHoRequest('${request._id}')" class="bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/30 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-lg transition shadow-sm">Approve</button>
+                  <button onclick="openHoWithdrawModal('${request._id}')" class="bg-rose-600/15 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-lg transition">Withdraw</button>
                 </div>
               </td>
             </tr>
@@ -408,12 +465,20 @@
                 <div class="text-xs text-slate-300">${siteName}</div>
                 <div class="text-[10px] text-slate-500">${supplierName}</div>
               </td>
-              <td class="px-3 py-4"><span class="inline-flex px-2 py-1 rounded-full text-[10px] uppercase tracking-wider font-bold ${statusBadgeClass(request.status)}">${request.status}</span></td>
+              <td class="px-3 py-4">
+                <span class="inline-flex px-2 py-1 rounded-full text-[10px] uppercase tracking-wider font-bold ${statusBadgeClass(request.status)}">${request.status}</span>
+                ${request.status === 'Cancelled' && (request.withdrawal_comment || request.rejection_remarks) ? `<div class="text-[10px] text-rose-300 mt-1 italic">${request.withdrawal_comment || request.rejection_remarks}</div>` : ''}
+              </td>
               <td class="px-3 py-4">
                 <div class="text-[10px] text-slate-400 uppercase tracking-wider">Medical / HSE / WQT</div>
                 <div class="text-xs text-slate-200 mt-1">${reviewSummary}</div>
               </td>
-              <td class="px-3 py-4"><button onclick="openHoModal('${request._id}')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-black uppercase tracking-wider px-3 py-2 rounded-lg border border-slate-700 transition">View</button></td>
+              <td class="px-3 py-4 text-right">
+                <div class="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                  <button onclick="openHoModal('${request._id}')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-lg border border-slate-700 transition">View</button>
+                  ${request.status === 'Approved' ? `<button onclick="openHoWithdrawModal('${request._id}')" class="bg-rose-600/15 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-lg transition">Withdraw</button>` : ''}
+                </div>
+              </td>
             </tr>
           `;
         }).join('');
@@ -563,11 +628,32 @@
         : '<div class="text-xs text-slate-500">No transaction history recorded yet.</div>';
 
       const formWrap = document.getElementById('hoApprovalFormWrap');
+      const conflictBanner = document.getElementById('hoActiveConflictBanner');
+      const conflictMsg = document.getElementById('hoActiveConflictMsg');
+      if (conflictBanner) conflictBanner.classList.add('hidden');
+
+      fetch(`/admin-review/check-active-deployment/${request._id}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      }).then(r => r.json()).then(data => {
+        if (data && data.hasActiveConflict && data.warningMessage) {
+          if (conflictMsg) conflictMsg.innerText = data.warningMessage;
+          if (conflictBanner) conflictBanner.classList.remove('hidden');
+        }
+      }).catch(() => {});
+
       const isTerminal = ['Approved', 'Rejected', 'Cancelled'].includes(request.status);
       const isApproved = request.status === 'Approved';
       const canApprove = !isTerminal && ['Pending HO Approval', 'Under Review', 'Pending Site Admin'].includes(request.status);
 
       if (formWrap) formWrap.classList.toggle('hidden', !canApprove);
+
+      const withdrawWrap = document.getElementById('hoWithdrawFormWrap');
+      const canWithdraw = isAllowedUser && !['Rejected', 'Cancelled'].includes(request.status);
+      if (withdrawWrap) {
+        withdrawWrap.classList.toggle('hidden', !canWithdraw);
+        const wInput = document.getElementById('hoModalWithdrawComment');
+        if (wInput) wInput.value = '';
+      }
 
       if (canApprove) {
         const subconInput = document.getElementById('hoSubconIdInput');
@@ -787,6 +873,86 @@
       }
     }
 
+    async function autoGenerateSubconIdForModal() {
+      if (!activeHoRequest) return;
+      try {
+        const res = await fetch(`/admin-review/generate-subcon-id/${activeHoRequest._id}`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'Failed to auto-generate Subcon ID');
+        const input = document.getElementById('hoSubconIdInput');
+        if (input) {
+          input.value = data.subcon_id;
+          input.focus();
+        }
+      } catch (e) {
+        alert(e.message || 'Failed to auto-generate Subcon ID');
+      }
+    }
+
+    function openHoWithdrawModal(requestId) {
+      const reqObj = hoQueueData.find(item => item._id === requestId);
+      document.getElementById('hoWithdrawRequestId').value = requestId;
+      document.getElementById('hoWithdrawWorkerName').textContent = reqObj ? `${reqObj.employee_name} (${reqObj.civil_id})` : 'Worker Application';
+      document.getElementById('hoWithdrawCommentInput').value = '';
+      const modal = document.getElementById('hoWithdrawModal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.style.display = 'flex';
+      }
+    }
+
+    function closeHoWithdrawModal() {
+      const modal = document.getElementById('hoWithdrawModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.style.display = 'none';
+      }
+    }
+
+    async function performHoWithdrawal(requestId, comment) {
+      try {
+        const res = await fetch(`/mobilization/drop-request/${requestId}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({ comment })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'Withdrawal failed');
+
+        closeHoWithdrawModal();
+        closeHoModal();
+        await loadHoQueue();
+        alert('Application withdrawn successfully.');
+      } catch (error) {
+        alert(error.message || 'Unable to withdraw application');
+      }
+    }
+
+    async function executeHoWithdraw() {
+      const requestId = document.getElementById('hoWithdrawRequestId').value;
+      const comment = document.getElementById('hoWithdrawCommentInput').value.trim();
+      if (!comment) {
+        alert('Please enter a withdrawal comment.');
+        return;
+      }
+      await performHoWithdrawal(requestId, comment);
+    }
+
+    async function submitHoModalWithdraw() {
+      if (!activeHoRequest) return;
+      const comment = document.getElementById('hoModalWithdrawComment').value.trim();
+      if (!comment) {
+        alert('Please enter a withdrawal comment before withdrawing.');
+        return;
+      }
+      await performHoWithdrawal(activeHoRequest._id, comment);
+    }
+
     function handleLogout() {
       const token = localStorage.getItem('token');
       if (token) {
@@ -803,6 +969,11 @@
     window.approveHoRequest = approveHoRequest;
     window.submitHoApproval = submitHoApproval;
     window.quickGateAction = quickGateAction;
+    window.autoGenerateSubconIdForModal = autoGenerateSubconIdForModal;
+    window.openHoWithdrawModal = openHoWithdrawModal;
+    window.closeHoWithdrawModal = closeHoWithdrawModal;
+    window.executeHoWithdraw = executeHoWithdraw;
+    window.submitHoModalWithdraw = submitHoModalWithdraw;
 
     document.querySelectorAll('.hoTabBtn').forEach(button => {
       button.addEventListener('click', () => setHoTab(button.dataset.view));

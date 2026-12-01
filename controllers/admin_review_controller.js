@@ -2,6 +2,7 @@ const MobilizationRequest = require("../models/mobilization_request");
 const SubcontractorEmployee = require("../models/subcontractor_employee");
 const mongoose = require("mongoose");
 const { purgeWorkforceBinaryFiles, scheduleDocumentRetentionPurge } = require("../utils/document_purger"); // 🌟 Import your purger utility
+const { broadcastGateEvent } = require("../utils/socket_service");
 
 const buildApprovalEmailBody = (request, supplierEmail) => {
     const date = new Date().toLocaleString("en-GB", {
@@ -55,6 +56,13 @@ const evaluateSiteComplianceDocs = async (req, res) => {
             return res.status(400).json({ message: "Request ID, Evaluator Department, and Decision Action are mandatory fields." });
         }
 
+        if (req.user.role === "SITE_HSE" && department === "Medic") {
+            return res.status(403).json({ message: "Access denied! HSE officers cannot evaluate the Medical gate." });
+        }
+        if (req.user.role === "SITE_MEDIC" && department !== "Medic") {
+            return res.status(403).json({ message: "Access denied! Site Medics can only evaluate the Medical gate." });
+        }
+
         const request = await MobilizationRequest.findById(requestId).populate("designation_id", "title");
         if (!request) return res.status(404).json({ message: "Mobilization request record not found." });
         if (request.status !== "Under Review") return res.status(400).json({ message: "This application file has already moved past the initial site review phase." });
@@ -104,6 +112,18 @@ const evaluateSiteComplianceDocs = async (req, res) => {
 
         request.submission_history.push({ action, by_user: req.user.id, timestamp: new Date().toISOString(), notes: logNotes });
         await request.save();
+
+        broadcastGateEvent("gate:updated", {
+            requestId: request._id,
+            employee_name: request.employee_name,
+            gate: department,
+            status: action,
+            comment: comment || "",
+            sub_company_id: request.sub_company_id,
+            target_site_id: request.target_site_id,
+            globalStatus: request.status
+        });
+
         res.status(200).json({ message: `Review logged successfully. Current request status: ${request.status}`, request });
     } catch (error) { 
         res.status(500).json({ message: "Error compiling admin gate checklist evaluations", error: error.message }); 
@@ -133,6 +153,18 @@ const processHeadOfficeApproval = async (req, res) => {
             request.rejection_remarks = comment || "Application package rejected by Head Office administration.";
             request.submission_history.push({ action: "HO Rejected", by_user: req.user.id, timestamp: new Date().toISOString(), notes: "Rejected at Head Office level dashboard." });
             await request.save();
+
+            broadcastGateEvent("gate:updated", {
+                requestId: request._id,
+                employee_name: request.employee_name,
+                gate: "HO",
+                status: "Rejected",
+                comment: request.rejection_remarks,
+                sub_company_id: request.sub_company_id,
+                target_site_id: request.target_site_id,
+                globalStatus: "Rejected"
+            });
+
             return res.status(200).json({ message: "Application rejected by Head Office successfully.", request });
         }
 
@@ -192,13 +224,25 @@ const processHeadOfficeApproval = async (req, res) => {
         await request.save();
 
         const requestFiles = [request.medical_file_url, request.hse_file_url, request.wqt_file_url].filter(Boolean);
-        scheduleDocumentRetentionPurge(requestFiles, 10);
+        // Pass request._id so purgeFileUrls + purgeScheduledAt are persisted for the hourly DB sweep
+        scheduleDocumentRetentionPurge(requestFiles, 10, request._id);
 
         const supplierEmail = request.sub_company_id && request.sub_company_id.contact_email
             ? request.sub_company_id.contact_email
             : (request.sub_company_id && request.sub_company_id.toString ? request.sub_company_id.toString() : "N/A");
 
         const finalEmailBody = buildApprovalEmailBody(request, supplierEmail);
+
+        broadcastGateEvent("gate:updated", {
+            requestId: request._id,
+            employee_name: request.employee_name,
+            gate: "HO",
+            status: "Approved",
+            subcon_id: cleanSubconId,
+            sub_company_id: request.sub_company_id,
+            target_site_id: request.target_site_id,
+            globalStatus: "Approved"
+        });
 
         res.status(200).json({
             message: "Head Office approval complete! Profile provisioned and dispatched to local camp admin grids.",
@@ -363,6 +407,11 @@ const evaluateMedicRequest = async (req, res) => {
             targetRequest.status = "Under Review"; 
             
             targetRequest.medical_comment = `MEDICAL REJECTED: ${comments.trim()}`;
+        } else if (decision === "Rejected") {
+            targetRequest.medical_status = "Pending";
+            targetRequest.status = "Rejected";
+            targetRequest.rejection_remarks = comments.trim();
+            targetRequest.medical_comment = `APPLICATION REJECTED: ${comments.trim()}`;
         }
 
         // Log transaction snapshot inside historical tracking history array maps
@@ -374,6 +423,18 @@ const evaluateMedicRequest = async (req, res) => {
         });
 
         await targetRequest.save();
+
+        broadcastGateEvent("gate:updated", {
+            requestId: targetRequest._id,
+            employee_name: targetRequest.employee_name,
+            gate: "Medic",
+            status: decision,
+            comment: comments.trim(),
+            sub_company_id: targetRequest.sub_company_id,
+            target_site_id: targetRequest.target_site_id,
+            globalStatus: targetRequest.status
+        });
+
         res.status(200).json({ message: "Clinical evaluation review verdict saved and logged successfully!", request: targetRequest });
 
     } catch (error) {
@@ -382,5 +443,253 @@ const evaluateMedicRequest = async (req, res) => {
     }
 };
 
+// 3. BATCH APPROVE COMPLIANCE DOCUMENTS FOR MULTIPLE WORKERS CONCURRENTLY
+const batchApproveRequests = async (req, res) => {
+    try {
+        const { requestIds, department, comment } = req.body;
 
-module.exports = { evaluateSiteComplianceDocs, processHeadOfficeApproval, allocateSiteAccommodation, getPendingMedicRequests, getPendingHseRequests, getHeadOfficeQueue, evaluateMedicRequest };
+        if (!Array.isArray(requestIds) || !requestIds.length) {
+            return res.status(400).json({ message: "An array of requestIds is mandatory for batch approval." });
+        }
+
+        const validDepartment = ["Medic", "HSE", "WQT_Team"].includes(department);
+        if (!validDepartment) {
+            return res.status(400).json({ message: "Valid department ('Medic', 'HSE', or 'WQT_Team') is required." });
+        }
+
+        if (req.user.role === "SITE_HSE" && department === "Medic") {
+            return res.status(403).json({ message: "Access denied! HSE officers cannot batch-approve Medical gate." });
+        }
+        if (req.user.role === "SITE_MEDIC" && department !== "Medic") {
+            return res.status(403).json({ message: "Access denied! Site Medics can only batch-approve Medical gate." });
+        }
+
+        const validIds = requestIds.filter(id => mongoose.Types.ObjectId.isValid(id));
+        if (!validIds.length) {
+            return res.status(400).json({ message: "No valid request IDs provided." });
+        }
+
+        const requests = await MobilizationRequest.find({
+            _id: { $in: validIds },
+            status: "Under Review"
+        }).populate("designation_id", "title");
+
+        if (!requests.length) {
+            return res.status(404).json({ message: "No pending requests found matching the provided IDs." });
+        }
+
+        const approvedRequests = [];
+        const reviewerId = req.user.id || req.user.userid || "Review Deck";
+
+        for (const request of requests) {
+            let logNotes = `${department} Batch Approval logged. Comments: ${comment || 'Batch approved in queue pass'}`;
+
+            if (department === "Medic") {
+                request.medical_status = "Approved";
+                request.medical_comment = comment || "Batch approved by Site Medic";
+            } else if (department === "HSE") {
+                request.hse_status = "Approved";
+                request.hse_comment = comment || "Batch approved by Site HSE Unit";
+            } else if (department === "WQT_Team") {
+                request.wqt_status = "Approved";
+                request.wqt_comment = comment || "Batch approved by Welder Review Team";
+            }
+
+            const isMedicReady = request.medical_status === "Approved";
+            const isHseReady = request.hse_status === "Approved";
+            const isWelderTrade = request.designation_id && request.designation_id.title && request.designation_id.title.toLowerCase().includes("welder");
+            const isWqtReady = !isWelderTrade || request.wqt_status === "Approved" || request.wqt_status === "Not Required";
+
+            if (isMedicReady && isHseReady && isWqtReady) {
+                request.status = "Pending HO Approval";
+                logNotes += " -> 3-Way Site Review Sequence Cleared: Advanced to Head Office Dashboard.";
+            }
+
+            request.submission_history.push({
+                action: "Approved",
+                by_user: reviewerId,
+                timestamp: new Date().toISOString(),
+                notes: logNotes
+            });
+
+            await request.save();
+            approvedRequests.push(request._id);
+        }
+
+        res.status(200).json({
+            message: `Successfully batch approved ${approvedRequests.length} request(s).`,
+            count: approvedRequests.length,
+            approvedIds: approvedRequests
+        });
+    } catch (error) {
+        console.error("Batch approve error:", error);
+        res.status(500).json({ message: "Error executing batch approval.", error: error.message });
+    }
+};
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 🟢 TIER 3 HELPER: AUTO-GENERATE SUBCON ID (SAS-<SITECODE>-<YEAR>-<4DIGIT>)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const generateSubconId = async (req, res) => {
+    try {
+        const targetId = req.params.id;
+        let siteCode = req.query.site_code || req.body?.site_code || null;
+        let requestDoc = null;
+
+        if (targetId && mongoose.Types.ObjectId.isValid(targetId)) {
+            requestDoc = await MobilizationRequest.findById(targetId).populate("target_site_id", "site_name site_code");
+            if (requestDoc && requestDoc.target_site_id && requestDoc.target_site_id.site_code) {
+                siteCode = requestDoc.target_site_id.site_code;
+            }
+        } else if (targetId && typeof targetId === "string" && targetId.trim().length > 0 && !siteCode) {
+            siteCode = targetId.trim();
+        }
+
+        // Clean and sanitize site code
+        let cleanSiteCode = siteCode ? String(siteCode).trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : "";
+        if (!cleanSiteCode) cleanSiteCode = "SAS01";
+
+        const currentYear = new Date().getFullYear();
+        const prefix = `SAS-${cleanSiteCode}-${currentYear}-`;
+        const regex = new RegExp(`^SAS-${cleanSiteCode}-${currentYear}-(\\d{4})$`, 'i');
+
+        // Search both SubcontractorEmployee and MobilizationRequest collections for matching IDs
+        const [existingEmployees, existingRequests] = await Promise.all([
+            SubcontractorEmployee.find({ subcon_id: regex }).select("subcon_id"),
+            MobilizationRequest.find({ subcon_id: regex }).select("subcon_id")
+        ]);
+
+        let maxSeq = 0;
+        const parseSeq = (id) => {
+            if (!id) return;
+            const match = id.match(/-(\d{4})$/);
+            if (match && match[1]) {
+                const seq = parseInt(match[1], 10);
+                if (!isNaN(seq) && seq > maxSeq) {
+                    maxSeq = seq;
+                }
+            }
+        };
+
+        existingEmployees.forEach(emp => parseSeq(emp.subcon_id));
+        existingRequests.forEach(reqItem => parseSeq(reqItem.subcon_id));
+
+        let nextSeq = maxSeq + 1;
+        let candidateId = `${prefix}${String(nextSeq).padStart(4, '0')}`;
+
+        // Ensure no collision in database
+        while (
+            await SubcontractorEmployee.exists({ subcon_id: candidateId }) ||
+            await MobilizationRequest.exists({ subcon_id: candidateId, _id: { $ne: requestDoc?._id } })
+        ) {
+            nextSeq++;
+            candidateId = `${prefix}${String(nextSeq).padStart(4, '0')}`;
+        }
+
+        return res.status(200).json({
+            success: true,
+            subcon_id: candidateId,
+            site_code: cleanSiteCode,
+            year: currentYear,
+            sequence: nextSeq
+        });
+    } catch (error) {
+        console.error("Generate Subcon ID error:", error);
+        return res.status(500).json({ message: "Failed to generate Subcon ID", error: error.message });
+    }
+};
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 🟢 TIER 3 HELPER: CHECK CIVIL ID ACTIVE DEPLOYMENT AT OTHER SITES
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const checkCivilIdActiveDeployment = async (req, res) => {
+    try {
+        const idParam = req.params.id;
+        let civilId = req.query.civil_id || null;
+        let targetSiteId = null;
+        let targetSiteName = null;
+        let targetSiteCode = null;
+
+        if (idParam && mongoose.Types.ObjectId.isValid(idParam)) {
+            const reqDoc = await MobilizationRequest.findById(idParam).populate("target_site_id", "site_name site_code location");
+            if (reqDoc) {
+                civilId = reqDoc.civil_id;
+                if (reqDoc.target_site_id) {
+                    targetSiteId = reqDoc.target_site_id._id ? reqDoc.target_site_id._id.toString() : null;
+                    targetSiteName = reqDoc.target_site_id.site_name;
+                    targetSiteCode = reqDoc.target_site_id.site_code;
+                }
+            }
+        } else if (idParam && typeof idParam === "string") {
+            civilId = idParam.trim();
+        }
+
+        if (!civilId) {
+            return res.status(400).json({ message: "Civil ID or valid request ID reference is required." });
+        }
+
+        const activeEmployees = await SubcontractorEmployee.find({
+            civil_id: civilId.trim(),
+            employment_status: "Active"
+        })
+        .populate("current_site_id", "site_name site_code location")
+        .populate("supplier_id", "supplier_name");
+
+        const activeDeployments = activeEmployees.map(emp => {
+            const site = emp.current_site_id || {};
+            const isDifferentSite = targetSiteId ? (site._id && site._id.toString() !== targetSiteId) : true;
+            return {
+                employee_id: emp._id,
+                subcon_id: emp.subcon_id,
+                employee_name: emp.employee_name,
+                civil_id: emp.civil_id,
+                employment_status: emp.employment_status,
+                site_id: site._id || null,
+                site_name: site.site_name || "Unknown Site",
+                site_code: site.site_code || "N/A",
+                location: site.location || "N/A",
+                is_different_site: isDifferentSite,
+                supplier_name: emp.supplier_id ? emp.supplier_id.supplier_name : "N/A",
+                mobilized_at: emp.mobilized_at,
+                room_number: emp.room_number
+            };
+        });
+
+        const conflictDeployments = activeDeployments.filter(d => d.is_different_site);
+        const hasActiveConflict = conflictDeployments.length > 0;
+
+        let warningMessage = null;
+        if (hasActiveConflict) {
+            const cSite = conflictDeployments[0].site_name;
+            const cCode = conflictDeployments[0].site_code;
+            const cSubcon = conflictDeployments[0].subcon_id;
+            warningMessage = `HO ALERT: Civil ID ${civilId} is currently ACTIVE at site "${cSite}" (${cCode}) with Subcon ID [${cSubcon}]. Authorizing this packet will mark previous deployment Inactive and reallocate the worker to ${targetSiteName || 'the target site'}.`;
+        }
+
+        return res.status(200).json({
+            success: true,
+            civil_id: civilId,
+            hasActiveDeployment: activeEmployees.length > 0,
+            hasActiveConflict,
+            conflictDeployments,
+            activeDeployments,
+            warningMessage
+        });
+    } catch (error) {
+        console.error("Check active deployment error:", error);
+        return res.status(500).json({ message: "Error checking active deployment status", error: error.message });
+    }
+};
+
+module.exports = { 
+    evaluateSiteComplianceDocs, 
+    processHeadOfficeApproval, 
+    allocateSiteAccommodation, 
+    getPendingMedicRequests, 
+    getPendingHseRequests, 
+    getHeadOfficeQueue, 
+    evaluateMedicRequest,
+    batchApproveRequests,
+    generateSubconId,
+    checkCivilIdActiveDeployment
+};

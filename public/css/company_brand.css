@@ -1,29 +1,47 @@
+.sas-nav-logo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 10px;
+  padding: 4px 8px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+.sas-nav-logo-badge:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.2);
+}
+
+.sas-nav-logo-img {
+  height: 32px;
+  width: auto;
+  max-width: 140px;
+  object-fit: contain;
+  display: block;
+}
+
 .sas-company-logo {
-  width: 174px;
-  height: 52px;
+  height: 34px;
+  width: auto;
+  max-width: 130px;
   object-fit: contain;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
-  flex: 0 0 174px;
+  padding: 3px 6px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+  display: inline-block;
+  vertical-align: middle;
 }
 
-header > .sas-company-logo {
-  position: fixed;
-  top: 12px;
-  right: 72px;
-  z-index: 11000;
-  width: 116px;
-  height: 35px;
-  flex-basis: 116px;
-}
-
-@media (max-width: 900px) {
-  header > .sas-company-logo {
-    top: 8px;
-    right: 54px;
-    width: 92px;
-    height: 28px;
+@media (max-width: 640px) {
+  .sas-nav-logo-img {
+    height: 26px;
+    max-width: 100px;
   }
 }

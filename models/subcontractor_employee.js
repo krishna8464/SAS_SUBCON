@@ -64,7 +64,7 @@ const SubcontractorEmployeeSchema = new mongoose.Schema({
     },
     employment_status: {
         type: String,
-        enum: ["Active", "Inactive", "Pending Allocation"],
+        enum: ["Active", "Inactive", "Pending Allocation", "Dehired"],
         default: "Active"
     },
     final_hse_doc_url: {
@@ -87,6 +87,19 @@ const SubcontractorEmployeeSchema = new mongoose.Schema({
     room_number: { 
         type: String, 
         default: "" 
+    },
+    dehire_reason: {
+        type: String,
+        default: ""
+    },
+    dehired_at: {
+        type: Date,
+        default: null
+    },
+    dehired_by: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
     },
     history: {
         type: Array,

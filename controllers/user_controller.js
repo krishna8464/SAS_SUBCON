@@ -142,14 +142,14 @@ const loginUser = async (req, res) => {
 
         res.cookie("token", token, {
             httpOnly: true,
-            sameSite: "lax",
-            secure: false,
+            sameSite: "strict",
+            secure: process.env.NODE_ENV === "production",
             maxAge: 24 * 60 * 60 * 1000
         });
         res.cookie("role", user.role, {
-            httpOnly: true,
-            sameSite: "lax",
-            secure: false,
+            httpOnly: false,
+            sameSite: "strict",
+            secure: process.env.NODE_ENV === "production",
             maxAge: 24 * 60 * 60 * 1000
         });
 
@@ -172,18 +172,19 @@ const loginUser = async (req, res) => {
 
 // 6. TERMINATE OPERATION: SECURE LOGOUT TERMINATION RUN
 const logoutUser = async (req, res) => {
-    const token = req.headers.authorization?.split(" ")[1]; 
-    if (!token) return res.status(400).json({ message: "Token missing in Authorization header" });
-
     try {
-        const tokenDoc = await Token.findOne({ token, is_active: true });
-        if (!tokenDoc) return res.status(404).json({ message: "Token not found or already logged out" });
+        const authHeader = req.headers.authorization;
+        const cookieToken = req.cookies?.token;
+        const token = (authHeader && authHeader.startsWith("Bearer ")) ? authHeader.split(" ")[1] : cookieToken;
 
-        tokenDoc.is_active = false;
-        await tokenDoc.save();
-        res.clearCookie("token");
-        res.clearCookie("role");
-        res.status(200).json({ message: "Logged out successfully" });
+        res.clearCookie("token", { httpOnly: true, sameSite: "strict" });
+        res.clearCookie("role", { sameSite: "strict" });
+
+        if (token && mongoose.connection.readyState === 1) {
+            await Token.updateMany({ token }, { $set: { is_active: false } });
+        }
+
+        return res.status(200).json({ message: "Logout successful and secure cookies invalidated" });
     } catch (err) {
         res.status(500).json({ message: "Logout failed", error: err.message });
     }

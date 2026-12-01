@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAS_SUBCON - Bulk Worker Excel Upload</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
+    <script src="/js/auth_guard.js"></script>
+    <script src="/js/professional_ui.js"></script>
+    <link rel="stylesheet" href="/css/theme.css">
+    <link rel="stylesheet" href="/css/company_brand.css">
+    <script src="/js/theme_manager.js"></script>
+    <script src="/js/company_brand.js"></script>
+    <script src="/js/bulk_upload.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+                }
+            }
+        };
+    </script>
+</head>
+<body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0">
+    <!-- TOAST NOTIFICATION -->
+    <div id="statusBox" class="hidden fixed top-6 left-1/2 -translate-x-1/2 z-50 p-4 rounded-xl text-xs font-black uppercase tracking-widest text-center shadow-2xl border transition-all duration-300 transform scale-95 opacity-0" style="min-width: min(22rem, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); pointer-events: none;"></div>
+
+    <div class="flex flex-col w-full min-h-screen items-stretch justify-start bg-slate-900">
+        <!-- TOP NAVIGATION HEADER WITH OFFICIAL SAS LOGO -->
+        <header class="bg-slate-950 border-b border-slate-800 px-6 py-4 shadow-lg w-full shrink-0">
+            <div class="max-w-7xl mx-auto flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div class="flex items-center gap-3">
+                    <a href="/user/dashboard-view" class="sas-nav-logo-badge" title="SEEH AL SARYA Engineering LLC" data-company-brand="true">
+                        <img src="/images/sas-subcon-logo.svg" alt="SEEH AL SARYA Logo" class="sas-nav-logo-img">
+                    </a>
+                    <div>
+                        <h1 class="text-2xl font-black tracking-tight text-white flex items-center gap-2">
+                            <span>SAS_SUBCON</span>
+                            <span class="text-xs bg-violet-500/20 text-violet-400 font-bold px-2 py-0.5 rounded border border-violet-500/30">Bulk Excel Loader</span>
+                        </h1>
+                        <p class="text-xs text-slate-400 font-medium mt-0.5">Multi-Worker Excel Parsing, Matching & Batch Submission Workbench</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <nav class="flex flex-wrap items-center gap-2">
+                        <a href="/mobilization/portal" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition flex items-center gap-1.5">
+                            <span>📋</span> Submissions
+                        </a>
+                        <a href="/mobilization/add-worker" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition flex items-center gap-1.5">
+                            <span>➕</span> Single Entry
+                        </a>
+                        <a href="/mobilization/bulk-upload" class="bg-violet-600/20 text-violet-300 text-xs font-bold px-3 py-2 rounded-xl border border-violet-500/30 transition flex items-center gap-1.5">
+                            <span>📁</span> Bulk Excel
+                        </a>
+                        <a href="/mobilization/template-excel" class="bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 text-xs font-bold px-3 py-2 rounded-xl border border-emerald-500/30 transition flex items-center gap-1.5">
+                            <span>📥</span> Template
+                        </a>
+                    </nav>
+                    <button onclick="handleLogout()" 
+                        class="bg-slate-800 hover:bg-rose-600/20 hover:text-rose-400 hover:border-rose-500/30 text-slate-200 text-xs font-bold px-4 py-2 rounded-xl transition border border-slate-700 shadow-md active:scale-[0.98]">
+                        Disconnect Session
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- MAIN WORKBENCH -->
+        <main class="max-w-7xl w-full mx-auto p-4 md:p-6 flex-1 space-y-6 bg-slate-900">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <a href="/mobilization/portal" class="text-xs text-slate-400 hover:text-slate-200 font-bold transition flex items-center gap-1 mb-2">
+                        <span>←</span> Back to Submissions Registry
+                    </a>
+                    <h2 class="text-2xl font-black text-white flex items-center gap-2">
+                        <span>📁</span> Bulk Worker Excel Submission Workbench
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1">Upload multiple worker profiles from Excel. The system automatically matches trade titles and worksites, and lets you edit and map any row directly.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <a href="/mobilization/template-excel" class="bg-violet-600 hover:bg-violet-500 text-white font-black px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-violet-600/20 flex items-center gap-2">
+                        <span>📥</span> Download Official Excel Template
+                    </a>
+                </div>
+            </div>
+
+            <!-- STEP PROGRESS BAR -->
+            <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 shadow-xl flex items-center gap-2">
+                <div id="step1Indicator" class="flex items-center gap-2">
+                    <span class="w-8 h-8 flex items-center justify-center rounded-full bg-emerald-500 text-white font-black text-xs">1</span>
+                    <span class="text-sm font-bold text-emerald-300">Upload & Parse Excel</span>
+                </div>
+                <div class="flex-1 h-1 bg-slate-800" id="stepProgress1"></div>
+                <div id="step2Indicator" class="flex items-center gap-2">
+                    <span class="w-8 h-8 flex items-center justify-center rounded-full bg-slate-700 text-slate-500 font-black text-xs">2</span>
+                    <span class="text-sm font-bold text-slate-500">Match, Edit & Attach PDFs</span>
+                </div>
+                <div class="flex-1 h-1 bg-slate-800" id="stepProgress2"></div>
+                <div id="step3Indicator" class="flex items-center gap-2">
+                    <span class="w-8 h-8 flex items-center justify-center rounded-full bg-slate-700 text-slate-500 font-black text-xs">3</span>
+                    <span class="text-sm font-bold text-slate-500">Transmit Batch</span>
+                </div>
+            </div>
+
+            <!-- STEP 1: FILE SELECTION -->
+            <div id="bulkStep1" class="bg-slate-950 p-6 md:p-8 rounded-3xl border border-slate-800 shadow-2xl space-y-6">
+                <div class="border-2 border-dashed border-slate-700 hover:border-violet-500/60 rounded-2xl p-8 text-center bg-slate-900/50 transition">
+                    <div class="text-4xl mb-3">📊</div>
+                    <h3 class="text-lg font-black text-white">Select Worker Excel Spreadsheet (.xlsx)</h3>
+                    <p class="text-xs text-slate-400 max-w-xl mx-auto mt-2">
+                        Fill in worker records into the template. Don't worry if your trade titles or site names are slightly different — our smart matcher will identify them, and you can edit or pick from dropdowns in Step 2.
+                    </p>
+                    <div class="mt-6 max-w-md mx-auto relative">
+                        <input type="file" id="bulkExcelFile" accept=".xlsx, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none transition cursor-pointer" />
+                        <div id="excelFileName" class="text-xs text-violet-400 font-bold mt-2 hidden"></div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-800">
+                    <div class="text-xs text-slate-400">
+                        Need help? <a href="/mobilization/template-excel" class="text-emerald-400 font-bold underline">Download the pre-formatted Excel template</a>
+                    </div>
+                    <button type="button" id="btnParseExcel" onclick="parseBulkExcel()" class="bg-violet-600 hover:bg-violet-500 text-white font-black py-3.5 px-8 rounded-xl text-xs uppercase tracking-widest transition shadow-lg shadow-violet-600/20 disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+                        Parse & Validate Spreadsheet
+                    </button>
+                </div>
+            </div>
+
+            <!-- STEP 2: PDF ATTACHMENTS & MATCHING TABLE -->
+            <div id="bulkStep2" class="space-y-4 hidden">
+                <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="text-base font-black text-white flex items-center gap-2">
+                            <span>📋</span> Step 2: Review Worker Matching & Attach Documents
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            If any site or trade could not be matched automatically, click <span class="text-blue-400 font-bold">"✏️ Edit"</span> on that row to select from the official dropdown list!
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="goToBulkStep(1)" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2 px-4 rounded-xl text-xs uppercase tracking-wider transition border border-slate-700">
+                            ← Re-Upload Excel
+                        </button>
+                        <button type="button" id="btnSubmitAll" onclick="submitBulkWorkers()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-2.5 px-6 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/20 disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+                            Submit All Workers
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-slate-950 rounded-2xl border border-slate-800 shadow-2xl overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse min-w-[1050px]">
+                            <thead>
+                                <tr class="border-b border-slate-800 bg-slate-900/70 text-slate-400 font-bold uppercase text-[10px] tracking-wider sticky top-0">
+                                    <th class="px-3 py-3.5">#</th>
+                                    <th class="px-3 py-3.5">Civil ID</th>
+                                    <th class="px-3 py-3.5">Worker Name</th>
+                                    <th class="px-3 py-3.5">Trade Designation</th>
+                                    <th class="px-3 py-3.5">Target Site</th>
+                                    <th class="px-3 py-3.5 text-center">Medical PDF</th>
+                                    <th class="px-3 py-3.5 text-center">HSE PDF</th>
+                                    <th class="px-3 py-3.5 text-center">WQT PDF</th>
+                                    <th class="px-3 py-3.5 text-center">Validation Status</th>
+                                    <th class="px-3 py-3.5 text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bulkChecklistBody" class="divide-y divide-slate-800/60 text-xs font-medium text-slate-300">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STEP 3: SUBMISSION REPORT & PROGRESS -->
+            <div id="bulkStep3" class="space-y-6 hidden">
+                <div class="bg-slate-950 p-8 rounded-3xl border border-slate-800 shadow-2xl text-center max-w-2xl mx-auto">
+                    <div class="text-5xl mb-3">⏳</div>
+                    <h3 class="text-xl font-black text-white" id="bulkProgressText">Transmitting Worker Batch...</h3>
+                    <p class="text-xs text-slate-400 mt-1">Please wait while worker files are securely streamed into the official database.</p>
+                    <div class="w-full bg-slate-900 rounded-full h-4 mt-6 overflow-hidden border border-slate-800">
+                        <div id="bulkProgressBar" class="bg-emerald-500 h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <p class="text-xs text-slate-400 font-mono mt-3" id="bulkProgressDetail">0 / 0 workers submitted</p>
+
+                    <div id="bulkResults" class="hidden mt-6 text-left"></div>
+
+                    <div id="bulkFinishActions" class="hidden mt-6 flex justify-center gap-3">
+                        <a href="/mobilization/portal" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 px-6 rounded-xl text-xs uppercase tracking-widest transition">
+                            View Submissions Registry →
+                        </a>
+                        <button type="button" onclick="resetBulkUpload()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 px-6 rounded-xl text-xs uppercase tracking-wider transition border border-slate-700">
+                            Upload Another Batch
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- 🌟 MODAL: EDIT WORKER ROW (ALLOWS MATCHING UNKNOWN SITE / DESIGNATION FROM DROPDOWNS) -->
+    <div id="bulkEditWorkerModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 p-4 items-center justify-center transition-all" style="display: none;">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-2xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-slate-800/80 pb-3">
+                <div>
+                    <span class="text-[10px] uppercase tracking-[0.2em] text-cyan-400 font-bold">Bulk Row Adjustment</span>
+                    <h3 class="text-lg font-black text-white flex items-center gap-2 mt-0.5">
+                        <span>✏️</span> Edit Worker Row #<span id="bulkEditRowNumber">1</span>
+                    </h3>
+                </div>
+                <button type="button" onclick="closeBulkEditModal()" class="text-slate-400 hover:text-white bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold transition">
+                    ✕ Close
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-400">
+                You can fix spelling mistakes or select the exact <strong>Deployment Site</strong> and <strong>Trade Designation</strong> from the official company registry.
+            </p>
+
+            <form id="bulkEditForm" onsubmit="event.preventDefault(); saveBulkRowEdit();" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Civil ID Number</label>
+                        <input type="text" id="bulkEditCivilId" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Employee Name</label>
+                        <input type="text" id="bulkEditName" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-cyan-400 mb-1">🛠️ Trade Designation (Official)</label>
+                        <select id="bulkEditDesignation" required class="w-full bg-slate-950 border border-cyan-500/50 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                            <option value="">Select Designation...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-cyan-400 mb-1">📍 Target Work Site (Official)</label>
+                        <select id="bulkEditSite" required class="w-full bg-slate-950 border border-cyan-500/50 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                            <option value="">Select Site...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Nationality</label>
+                        <select id="bulkEditNationality" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                            <option value="Omani">🇴🇲 Omani</option>
+                            <option value="Indian">🇮🇳 Indian</option>
+                            <option value="Pakistani">🇵🇰 Pakistani</option>
+                            <option value="Bangladeshi">🇧🇩 Bangladeshi</option>
+                            <option value="Egyptian">🇪🇬 Egyptian</option>
+                            <option value="Filipino">🇵🇭 Filipino</option>
+                            <option value="Other">🌍 Other</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Date of Birth</label>
+                        <input type="date" id="bulkEditDob" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Mobile Number</label>
+                        <input type="text" id="bulkEditMobile" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Civil Expiry Date</label>
+                        <input type="date" id="bulkEditCivilExpiry" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Accommodation Type</label>
+                        <select id="bulkEditAccommodation" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                            <option value="1SS">1SS</option>
+                            <option value="2SS">2SS</option>
+                            <option value="3SS">3SS</option>
+                            <option value="1JS">1JS</option>
+                            <option value="2JS">2JS</option>
+                            <option value="3JS">3JS</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Sponsor Company</label>
+                        <input type="text" id="bulkEditSponsor" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Urgency</label>
+                        <select id="bulkEditUrgency" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                            <option value="Normal">Normal</option>
+                            <option value="Urgent">Urgent</option>
+                            <option value="Critical Emergency">Critical Emergency</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Remarks</label>
+                        <input type="text" id="bulkEditRemarks" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none" placeholder="Optional notes">
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-3 pt-3 border-t border-slate-800">
+                    <button type="button" onclick="closeBulkEditModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 px-5 rounded-xl text-xs uppercase tracking-wider transition">
+                        Cancel
+                    </button>
+                    <button type="submit" class="bg-cyan-600 hover:bg-cyan-500 text-white font-black py-2.5 px-6 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-cyan-600/20">
+                        Save & Update Row
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function showAlert(msg, type) {
+            const sb = document.getElementById('statusBox');
+            if (!sb) return;
+            sb.innerText = msg;
+            sb.style.backgroundColor = '#020617';
+            sb.style.color = (type === 'success') ? '#34d399' : '#f87171';
+            sb.style.borderColor = (type === 'success') ? 'rgba(16, 185, 129, 0.3)' : 'rgba(244, 63, 94, 0.3)';
+            sb.classList.remove('hidden', 'scale-95', 'opacity-0');
+            sb.classList.add('scale-100', 'opacity-100');
+            setTimeout(() => {
+                sb.classList.remove('scale-100', 'opacity-100');
+                sb.classList.add('scale-95', 'opacity-0');
+                setTimeout(() => sb.classList.add('hidden'), 300);
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
