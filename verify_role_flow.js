@@ -39,15 +39,15 @@ const User = require('./models/user');
     console.log('DASHBOARD_LOCATION', dashRes.headers.get('location'));
     console.log('DASHBOARD_SNIPPET', dashBody.slice(0, 180));
 
-    const siteRes = await fetch('http://localhost:9002/site/manage-sites', {
+    const routingRes = await fetch('http://localhost:9002/admin-review/review-routing', {
       headers: {
         Authorization: `Bearer ${loginData.token}`
       }
     });
 
-    const siteText = await siteRes.text();
-    console.log('SITE_STATUS', siteRes.status);
-    console.log('SITE_SNIPPET', siteText.slice(0, 180));
+    const routingPage = await routingRes.text();
+    console.log('REVIEW_ROUTING_STATUS', routingRes.status);
+    console.log('REVIEW_ROUTING_SNIPPET', routingPage.slice(0, 180));
 
     await mongoose.disconnect();
     process.exit(0);

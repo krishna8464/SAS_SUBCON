@@ -50,6 +50,34 @@ const uploadBulkExcel = multer({
     limits: { fileSize: 10 * 1024 * 1024 }
 }).single("excel_file");
 
+const MAX_TIMESHEET_PDF_SIZE_MB = 25;
+const uploadTimesheetPdfsRaw = multer({
+    storage: multer.memoryStorage(),
+    fileFilter: (req, file, cb) => {
+        const isPdf = file.mimetype === "application/pdf"
+            || file.mimetype === "application/x-pdf"
+            || file.originalname.toLowerCase().endsWith(".pdf");
+        cb(isPdf ? null : new Error("Only PDF timesheets may be uploaded."), isPdf);
+    },
+    limits: { fileSize: MAX_TIMESHEET_PDF_SIZE_MB * 1024 * 1024, files: 10 }
+}).array("timesheets", 10);
+
+const uploadTimesheetPdfs = (req, res, next) => {
+    uploadTimesheetPdfsRaw(req, res, (error) => {
+        if (!error) return next();
+        if (error instanceof multer.MulterError) {
+            const tooLarge = error.code === "LIMIT_FILE_SIZE";
+            const message = tooLarge
+                ? `Each PDF must be ${MAX_TIMESHEET_PDF_SIZE_MB} MB or smaller.`
+                : "Upload no more than 10 PDF timesheets at a time.";
+            return res.status(tooLarge ? 413 : 400).json({ message });
+        }
+        return res.status(400).json({
+            message: error.message || "Only PDF timesheets may be uploaded."
+        });
+    });
+};
+
 const uploadBulkWorkerFiles = multer({
     storage: diskStorage,
     fileFilter: (req, file, cb) => {
@@ -94,9 +122,11 @@ const validatePdfMagicBytes = (req, res, next) => {
     }
 
     for (const file of filesToCheck) {
-        if (file && file.path) {
+        if (file && (file.path || file.buffer)) {
             // ISO 32000-1 specification: Every valid PDF starts strictly with '%PDF-'
-            const isValidPdf = verifyFileMagicBytes(file.path, "%PDF-");
+            const isValidPdf = file.buffer
+                ? file.buffer.subarray(0, 5).toString("utf-8") === "%PDF-"
+                : verifyFileMagicBytes(file.path, "%PDF-");
             if (!isValidPdf) {
                 // Delete all temporary buffers to leave zero malicious debris on disk
                 filesToCheck.forEach(f => {
@@ -129,6 +159,7 @@ const validateExcelMagicBytes = (req, res, next) => {
 
 module.exports = { 
     uploadMobilizationFiles, 
+    uploadTimesheetPdfs,
     uploadBulkExcel, 
     uploadBulkWorkerFiles,
     validatePdfMagicBytes,

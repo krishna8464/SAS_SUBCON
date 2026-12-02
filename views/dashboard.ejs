@@ -7,18 +7,10 @@
   <title>SAS_SUBCON - Role Dashboard</title>
   <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
   <link rel="stylesheet" href="/css/dashboard.css">
-  <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script><script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
-        }
-      }
-    };
-  </script>
+  <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css?v=6"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script>
 </head>
-<body class="sas-dashboard bg-slate-900 min-h-screen text-slate-100 font-sans antialiased">
+<body class="sas-dashboard bg-slate-900 min-h-screen text-slate-100 font-sans antialiased"
+  data-page-permissions="<%= JSON.stringify(pagePermissions || {}) %>">
   <div class="dashboard-shell max-w-7xl mx-auto px-6 py-8">
     <header class="dashboard-header bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 border border-slate-800 rounded-3xl p-6 shadow-2xl shadow-slate-950/30 mb-6">
       <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5">
@@ -54,19 +46,16 @@
       </div>
     </header>
 
-    <% if (['HO','ERP_TEAM','DEVELOPER'].includes(role)) { %>
-      <nav class="dashboard-shortcuts mb-6 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3" aria-label="Operations navigation">
-        <a href="/user/manage-users" class="dashboard-shortcut"><span>Administration</span><strong>User Directory</strong></a>
-        <a href="/site/manage-sites" class="dashboard-shortcut"><span>Operations</span><strong>Sites</strong></a>
-        <a href="/supplier/manage-suppliers" class="dashboard-shortcut"><span>Suppliers</span><strong>Supplier Registry</strong></a>
-        <a href="/designation/manage-designations" class="dashboard-shortcut"><span>Standards</span><strong>Designations</strong></a>
-        <a href="/mobilization/portal" class="dashboard-shortcut"><span>Mobilization</span><strong>All Requests</strong></a>
-        <a href="/admin-review/report" class="dashboard-shortcut"><span>Reports</span><strong>Admin Report</strong></a>
+    <% if (accessiblePages && accessiblePages.some(page => page.key !== 'dashboard' && page.navigation !== false)) { %>
+      <nav class="dashboard-shortcuts mb-6 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3" aria-label="Operations navigation">
+        <% accessiblePages.filter(page => page.key !== 'dashboard' && page.navigation !== false).forEach(page => { %>
+          <a href="<%= page.path %>" class="dashboard-shortcut"><span><%= page.key === 'user-management' || page.key === 'access-control' ? 'Administration' : 'Operations' %></span><strong><%= page.label %></strong></a>
+        <% }); %>
       </nav>
     <% } %>
 
     <main class="max-w-7xl mx-auto px-0 py-6 space-y-6">
-      <% if (['HO','ERP_TEAM','DEVELOPER'].includes(role)) { %>
+      <% if (pagePermissions && pagePermissions['head-office-queue'] && pagePermissions['head-office-queue'].includes('view')) { %>
         <section class="approval-section bg-slate-950 border border-slate-800 rounded-2xl p-5 shadow-xl">
           <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 mb-5">
             <div>
@@ -74,7 +63,9 @@
               <h1 class="text-3xl font-black mt-2">Final Approval Queue</h1>
             </div>
             <div class="flex flex-wrap gap-2 text-xs font-bold uppercase tracking-wider">
-              <a href="/admin-review/report" class="bg-slate-800 border border-slate-700 hover:border-violet-500/40 hover:bg-slate-900 text-slate-200 px-3 py-1.5 rounded-full transition">Admin Report</a>
+              <% if (pagePermissions.reports && pagePermissions.reports.includes('view')) { %>
+                <a href="/admin-review/report" class="bg-slate-800 border border-slate-700 hover:border-violet-500/40 hover:bg-slate-900 text-slate-200 px-3 py-1.5 rounded-full transition">Admin Report</a>
+              <% } %>
               <span id="hoPendingBadge" class="bg-amber-500/10 text-amber-300 border border-amber-500/20 rounded-full px-3 py-1.5">Pending: 0</span>
               <span id="hoCompletedBadge" class="bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 rounded-full px-3 py-1.5">Completed: 0</span>
             </div>
@@ -124,11 +115,13 @@
           </div>
 
           <div id="hoCompletedView" class="dashboard-table-wrap hidden">
-            <div class="flex justify-end mb-3">
-              <a href="/admin-review/report?status=Approved#reportExportPanel" class="inline-flex items-center gap-2 bg-emerald-600/15 hover:bg-emerald-600 text-emerald-200 border border-emerald-500/30 rounded-lg px-3 py-2 text-[10px] font-black uppercase tracking-wider transition">
-                Set Up Approved Export
-              </a>
-            </div>
+            <% if (pagePermissions.reports && pagePermissions.reports.includes('view')) { %>
+              <div class="flex justify-end mb-3">
+                <a href="/admin-review/report?status=Approved#reportExportPanel" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/30 rounded-lg px-3 py-2 text-[10px] font-black uppercase tracking-wider transition">
+                  Set Up Approved Export
+                </a>
+              </div>
+            <% } %>
             <div class="overflow-x-auto">
               <table class="dashboard-table w-full text-left border-collapse min-w-[1100px]">
                 <thead>
@@ -359,8 +352,13 @@
   </div>
 
   <script>
-    const currentRole = '<%= role %>';
     const token = localStorage.getItem('token');
+    const pagePermissions = JSON.parse(document.body.dataset.pagePermissions || '{}');
+    const canViewHoQueue = Boolean(pagePermissions['head-office-queue'] && pagePermissions['head-office-queue'].includes('view'));
+    const canEditHoQueue = Boolean(pagePermissions['head-office-queue'] && pagePermissions['head-office-queue'].includes('edit'));
+    const canEditMedicalReview = Boolean(pagePermissions['medical-review'] && pagePermissions['medical-review'].includes('edit'));
+    const canEditHseReview = Boolean(pagePermissions['hse-review'] && pagePermissions['hse-review'].includes('edit'));
+    const canDeleteMobilization = Boolean(pagePermissions.mobilization && pagePermissions.mobilization.includes('delete'));
     let hoQueueData = [];
     let activeHoRequest = null;
     let currentHoView = 'pending';
@@ -369,15 +367,13 @@
     let hoCompletedPage = 1;
     let hoPageSize = 25;
 
-    const isAllowedUser = ['HO', 'ERP_TEAM', 'DEVELOPER'].includes(currentRole);
-
     function statusBadgeClass(status) {
-      if (status === 'Under Review' || status === 'Pending HO Approval') return 'bg-amber-500/10 text-amber-300 border border-amber-500/20';
-      if (status === 'Approved') return 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20';
-      if (status === 'Rejected') return 'bg-rose-500/10 text-rose-300 border border-rose-500/20';
-      if (status === 'Pending Site Admin') return 'bg-blue-500/10 text-blue-300 border border-blue-500/20';
-      if (status === 'Cancelled') return 'bg-slate-700 text-slate-300 border border-slate-600';
-      return 'bg-slate-800 text-slate-300 border border-slate-700';
+      if (status === 'Under Review' || status === 'Pending HO Approval' || status === 'Resubmit Required') return 'status-badge--pending bg-amber-500/10 text-amber-300 border border-amber-500/20';
+      if (status === 'Approved') return 'status-badge--approved bg-emerald-500/10 text-emerald-300 border border-emerald-500/20';
+      if (status === 'Rejected') return 'status-badge--rejected bg-rose-500/10 text-rose-300 border border-rose-500/20';
+      if (status === 'Pending Site Admin') return 'status-badge--info bg-blue-500/10 text-blue-300 border border-blue-500/20';
+      if (status === 'Cancelled') return 'status-badge--cancelled bg-rose-500/10 text-rose-300 border border-rose-500/20';
+      return 'status-badge--neutral bg-slate-800 text-slate-300 border border-slate-700';
     }
 
     function formatDate(value) {
@@ -492,7 +488,7 @@
                 <div class="text-xs text-slate-300">${siteName}</div>
                 <div class="text-[10px] text-slate-500">${supplierName}</div>
               </td>
-              <td class="px-3 py-4"><span class="inline-flex px-2 py-1 rounded-full text-[10px] uppercase tracking-wider font-bold ${statusBadgeClass(request.status)}">${request.status}</span></td>
+              <td class="px-3 py-4"><span class="status-badge inline-flex px-2 py-1 rounded-full text-[10px] uppercase tracking-wider font-bold ${statusBadgeClass(request.status)}">${request.status}</span></td>
               <td class="px-3 py-4">
                 <div class="text-[10px] text-slate-400 uppercase tracking-wider">Medical / HSE / WQT</div>
                 <div class="text-xs text-slate-200 mt-1">${reviewSummary}</div>
@@ -525,8 +521,8 @@
                 <div class="font-black text-lg text-white">${workerName}</div>
                 <div class="text-[10px] text-slate-500 font-mono mt-1">${civilId}</div>
                 <div class="mt-3 flex items-center gap-2">
-                  <span class="text-[9px] uppercase tracking-[0.22em] text-emerald-300/80">Subcon ID</span>
-                  <span class="inline-flex items-center rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-sm font-black text-emerald-100 shadow-[0_0_20px_rgba(16,185,129,0.12)]">${subconId}</span>
+                  <span class="subcon-id-label text-[9px] uppercase tracking-[0.22em] font-bold">Subcon ID</span>
+                  <span class="subcon-id-badge inline-flex items-center rounded-xl border px-2.5 py-1 text-sm font-black">${subconId}</span>
                 </div>
               </td>
               <td class="px-3 py-4">
@@ -534,7 +530,7 @@
                 <div class="text-[10px] text-slate-500">${supplierName}</div>
               </td>
               <td class="px-3 py-4">
-                <span class="inline-flex px-2 py-1 rounded-full text-[10px] uppercase tracking-wider font-bold ${statusBadgeClass(request.status)}">${request.status}</span>
+                <span class="status-badge inline-flex px-2 py-1 rounded-full text-[10px] uppercase tracking-wider font-bold ${statusBadgeClass(request.status)}">${request.status}</span>
                 ${request.status === 'Cancelled' && (request.withdrawal_comment || request.rejection_remarks) ? `<div class="text-[10px] text-rose-300 mt-1 italic">${request.withdrawal_comment || request.rejection_remarks}</div>` : ''}
               </td>
               <td class="px-3 py-4">
@@ -554,7 +550,7 @@
     }
 
     async function loadHoQueue() {
-      if (!['HO', 'ERP_TEAM', 'DEVELOPER'].includes(currentRole)) return;
+      if (!canViewHoQueue) return;
 
       try {
         const res = await fetch('/admin-review/ho/queue', {
@@ -608,12 +604,11 @@
       if (meta) {
         meta.innerHTML = `
           <div class="space-y-3">
-            <div class="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.25em] text-emerald-200">
-              <span class="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.9)]"></span>
+            <div class="status-badge inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.25em] ${statusBadgeClass(request.status || 'Pending')}">
               ${request.status || 'Pending'}
             </div>
             <div class="flex flex-wrap gap-3 text-xs uppercase tracking-wider">
-              <span class="inline-flex px-2 py-1 rounded-full bg-emerald-500/12 text-emerald-300 border border-emerald-500/25">Status: ${request.status || 'Pending'}</span>
+              <span class="status-badge inline-flex px-2 py-1 rounded-full ${statusBadgeClass(request.status || 'Pending')}">Status: ${request.status || 'Pending'}</span>
               <span class="inline-flex px-2 py-1 rounded-full bg-sky-500/12 text-sky-300 border border-sky-500/25">Supplier: ${request.sub_company_id && request.sub_company_id.supplier_name ? request.sub_company_id.supplier_name : 'N/A'}</span>
               <span class="inline-flex px-2 py-1 rounded-full bg-violet-500/12 text-violet-300 border border-violet-500/25">Subcon: ${request.subcon_id || 'Not assigned yet'}</span>
             </div>
@@ -711,12 +706,12 @@
 
       const isTerminal = ['Approved', 'Rejected', 'Cancelled'].includes(request.status);
       const isApproved = request.status === 'Approved';
-      const canApprove = !isTerminal && ['Pending HO Approval', 'Under Review', 'Pending Site Admin'].includes(request.status);
+      const canApprove = canEditHoQueue && !isTerminal && ['Pending HO Approval', 'Under Review', 'Pending Site Admin'].includes(request.status);
 
       if (formWrap) formWrap.classList.toggle('hidden', !canApprove);
 
       const withdrawWrap = document.getElementById('hoWithdrawFormWrap');
-      const canWithdraw = isAllowedUser && !['Rejected', 'Cancelled'].includes(request.status);
+      const canWithdraw = canDeleteMobilization && !['Rejected', 'Cancelled'].includes(request.status);
       if (withdrawWrap) {
         withdrawWrap.classList.toggle('hidden', !canWithdraw);
         const wInput = document.getElementById('hoModalWithdrawComment');
@@ -743,13 +738,13 @@
       const hsePending = hseStatus !== 'Approved' && hseStatus !== 'Not Required' && !isApproved;
       const wqtPending = isWelderTrade && wqtStatus !== 'Approved' && wqtStatus !== 'Not Required' && !isApproved;
 
-      if (medicCard) medicCard.classList.toggle('hidden', !isAllowedUser || !medicPending);
-      if (hseCard) hseCard.classList.toggle('hidden', !isAllowedUser || !hsePending);
-      if (wqtCard) wqtCard.classList.toggle('hidden', !isAllowedUser || !wqtPending);
+      if (medicCard) medicCard.classList.toggle('hidden', !canEditMedicalReview || !medicPending);
+      if (hseCard) hseCard.classList.toggle('hidden', !canEditHseReview || !hsePending);
+      if (wqtCard) wqtCard.classList.toggle('hidden', !canEditHseReview || !wqtPending);
 
       const quickReviewActions = document.getElementById('quickReviewActionsWrap');
       if (quickReviewActions) {
-        quickReviewActions.classList.toggle('hidden', !isAllowedUser || isApproved || (!medicPending && !hsePending && !wqtPending));
+        quickReviewActions.classList.toggle('hidden', (!canEditMedicalReview && !canEditHseReview) || isApproved || (!medicPending && !hsePending && !wqtPending));
       }
 
       syncHoApprovalSummary(request);
@@ -790,7 +785,7 @@
               Final Approval
             </div>
             <div class="flex flex-wrap gap-3 text-xs uppercase tracking-wider">
-              <span class="inline-flex px-2 py-1 rounded-full bg-emerald-500/12 text-emerald-300 border border-emerald-500/25">Status: ${data?.request?.status || 'Approved'}</span>
+              <span class="status-badge inline-flex px-2 py-1 rounded-full ${statusBadgeClass(data?.request?.status || 'Approved')}">Status: ${data?.request?.status || 'Approved'}</span>
               <span class="inline-flex px-2 py-1 rounded-full bg-sky-500/12 text-sky-300 border border-sky-500/25">Supplier: ${data?.supplierEmail || 'N/A'}</span>
               <span class="inline-flex px-2 py-1 rounded-full bg-violet-500/12 text-violet-300 border border-violet-500/25">Approved at: ${data?.approvedAt ? new Date(data.approvedAt).toLocaleString('en-GB') : 'N/A'}</span>
             </div>
@@ -1047,7 +1042,7 @@
       button.addEventListener('click', () => setHoTab(button.dataset.view));
     });
 
-    if (['HO', 'ERP_TEAM', 'DEVELOPER'].includes(currentRole)) {
+    if (canViewHoQueue) {
       setHoTab('pending');
       loadHoQueue();
     }

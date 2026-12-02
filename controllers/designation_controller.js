@@ -3,6 +3,9 @@ const Designation = require("../models/designation"); // Adjust case to match yo
 // 1. CREATE A NEW JOB DESIGNATION TITLE
 const createDesignation = async (req, res) => {
     try {
+        if (req.user.scopeType !== "global") {
+            return res.status(403).json({ message: "Only global-scope accounts can manage designations." });
+        }
         const { title, risk_level } = req.body;
 
         if (!title) {
@@ -60,6 +63,9 @@ const getDesignationById = async (req, res) => {
 // 4. UPDATE DESIGNATION DETAILS
 const updateDesignation = async (req, res) => {
     try {
+        if (req.user.scopeType !== "global") {
+            return res.status(403).json({ message: "Only global-scope accounts can manage designations." });
+        }
         const { title, risk_level } = req.body;
         const currentId = req.params.id;
         const updateFields = {};
@@ -98,6 +104,9 @@ const updateDesignation = async (req, res) => {
 // 5. DELETE DESIGNATION
 const deleteDesignation = async (req, res) => {
     try {
+        if (req.user.scopeType !== "global") {
+            return res.status(403).json({ message: "Only global-scope accounts can manage designations." });
+        }
         // 1. Fetch the target job designation profile to check its current database state value
         const targetDesignation = await Designation.findById(req.params.id);
         if (!targetDesignation) {

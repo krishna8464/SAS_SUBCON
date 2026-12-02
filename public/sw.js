@@ -1,18 +1,21 @@
-const STATIC_CACHE = "sas-subcon-static-v2";
+const STATIC_CACHE = "sas-subcon-static-v10";
 const APP_CACHE_PREFIX = "sas-subcon-";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
     OFFLINE_URL,
     "/css/style.css",
+    "/css/tailwind.css",
     "/css/theme.css",
     "/css/company_brand.css",
     "/css/dashboard.css",
+    "/css/timesheet_extractor.css?v=2",
     "/css/pwa.css",
     "/js/auth_guard.js",
     "/js/bulk_upload.js",
     "/js/company_brand.js",
     "/js/professional_ui.js",
     "/js/theme_manager.js",
+    "/js/timesheet_extractor.js?v=3",
     "/js/pwa.js",
     "/images/sas-subcon-logo.svg",
     "/images/sas-subcon-favicon.svg",

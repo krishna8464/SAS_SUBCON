@@ -16,6 +16,22 @@ const {
 const { pushToBlacklist } = require("../controllers/blacklist_controller");
 const { authMiddleware } = require("../middleware/auth");
 const { authorizeRoles } = require("../middleware/role_access");
+const { uploadTimesheetPdfs, validatePdfMagicBytes } = require("../middleware/upload");
+const { uploadRateLimiter } = require("../middleware/rate_limiter");
+const {
+    exportTimesheetRows,
+    getTimesheetExtractorPage,
+    parseTimesheetPdfs
+} = require("../controllers/timesheet_extractor_controller");
+const { getReviewRoutingPage, updateReviewRouting } = require("../controllers/review_routing_controller");
+const {
+    createAccessRole,
+    getAccessControlData,
+    getAccessControlPage,
+    getAccessControlPermissions,
+    updateRolePermissions,
+    updateUserPermissions
+} = require("../controllers/access_control_controller");
 
 const AdminReviewRoute = express.Router();
 const REPORT_VIEW_ROLES = ['HO', 'ERP_TEAM', 'DEVELOPER', 'GM'];
@@ -171,18 +187,28 @@ function getReportFilters(query) {
     };
 }
 
+function getScopedReportFilter(req, filter) {
+    if (req.user.scopeType === "global") return filter;
+    const scopeFilter = req.user.scopeType === "site" && req.user.site_id
+        ? { target_site_id: req.user.site_id }
+        : req.user.scopeType === "supplier" && (req.user.supplier_id || req.user.supplierId)
+            ? { sub_company_id: req.user.supplier_id || req.user.supplierId }
+            : { _id: null };
+    return Object.keys(filter).length ? { $and: [filter, scopeFilter] } : scopeFilter;
+}
+
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 1. FRONTEND WORKSPACE PAGE RENDERING VIEW ROUTES
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 // 🩺 CLINICAL COMMAND DESK VIEW: Renders the views/medic_dashboard.ejs page template
 AdminReviewRoute.get("/medic-deck", authMiddleware, authorizeRoles('SITE_MEDIC', 'SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER'), (req, res) => {
-    res.render("medic_dashboard", { deck: "medic", role: req.user.role }); 
+    res.render("medic_dashboard", { deck: "medic", role: req.user.role, pagePermissions: req.user.pagePermissions });
 });
 
 // 🛡️ SAFETY COMPLIANCE VIEW: Renders the views/hse_dashboard.ejs page template
 AdminReviewRoute.get("/hse-deck", authMiddleware, authorizeRoles('SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER'), (req, res) => {
-    res.render("hse_dashboard", { deck: "hse", role: req.user.role }); 
+    res.render("hse_dashboard", { deck: "hse", role: req.user.role, pagePermissions: req.user.pagePermissions });
 });
 
 // Helper: build enriched stats object from a requests array
@@ -241,7 +267,7 @@ function buildReportStats(requests) {
 
 AdminReviewRoute.get("/report", authMiddleware, authorizeRoles(...REPORT_VIEW_ROLES), async (req, res) => {
     try {
-        const requests = await MobilizationRequest.find({})
+        const requests = await MobilizationRequest.find(getScopedReportFilter(req, {}))
             .populate('designation_id', 'title risk_level')
             .populate('target_site_id', 'site_name site_code location')
             .populate('sub_company_id', 'supplier_name registration_number contact_email')
@@ -289,7 +315,7 @@ AdminReviewRoute.get("/report", authMiddleware, authorizeRoles(...REPORT_VIEW_RO
 AdminReviewRoute.get("/report/export-csv", authMiddleware, authorizeRoles(...REPORT_VIEW_ROLES), async (req, res) => {
     try {
         const { filter, fields } = buildReportExportOptions(req.query);
-        const requests = await MobilizationRequest.find(filter)
+        const requests = await MobilizationRequest.find(getScopedReportFilter(req, filter))
             .populate('designation_id', 'title risk_level')
             .populate('target_site_id', 'site_name site_code location')
             .populate('sub_company_id', 'supplier_name registration_number contact_email')
@@ -308,6 +334,18 @@ AdminReviewRoute.get("/report/export-csv", authMiddleware, authorizeRoles(...REP
         return res.status(500).json({ message: 'CSV export failed. Please try again.' });
     }
 });
+
+AdminReviewRoute.get("/review-routing", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), getReviewRoutingPage);
+AdminReviewRoute.put("/review-routing/:targetSiteId", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), updateReviewRouting);
+AdminReviewRoute.get("/timesheet-extractor", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), getTimesheetExtractorPage);
+AdminReviewRoute.post("/timesheet-extractor/parse", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), uploadRateLimiter, uploadTimesheetPdfs, validatePdfMagicBytes, parseTimesheetPdfs);
+AdminReviewRoute.post("/timesheet-extractor/export", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), exportTimesheetRows);
+AdminReviewRoute.get("/access-control", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), getAccessControlPage);
+AdminReviewRoute.get("/access-control/data", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), getAccessControlData);
+AdminReviewRoute.get("/access-control/permissions", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), getAccessControlPermissions);
+AdminReviewRoute.post("/access-control/roles", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), createAccessRole);
+AdminReviewRoute.put("/access-control/roles/:roleName", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), updateRolePermissions);
+AdminReviewRoute.put("/access-control/users/:userId", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), updateUserPermissions);
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 2. PROTECTED REST DATA API TRANSACTION ENDPOINTS

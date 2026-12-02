@@ -8,22 +8,20 @@
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
     <!-- 1. Local Fallback Static Stylesheet Link -->
     <link rel="stylesheet" href="/css/style.css">
-    <script src="/js/auth_guard.js"></script>
+    <script src="/js/auth_guard.js?v=4"></script>
     <!-- 2. Tailwind CSS Runtime Engine Script CDN -->
-    <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script><script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'system-ui', 'sans-serif'],
-                    }
-                }
-            }
-        }
-    </script>
+    <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css?v=5"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script>
 </head>
-<body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0">
+<%
+    const designationActions = (pagePermissions && pagePermissions['designation-management']) || [];
+    const canCreateDesignation = designationActions.includes('create');
+    const canEditDesignation = designationActions.includes('edit');
+    const canDeleteDesignation = designationActions.includes('delete');
+%>
+<body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0"
+    data-can-create-designation="<%= canCreateDesignation %>"
+    data-can-edit-designation="<%= canEditDesignation %>"
+    data-can-delete-designation="<%= canDeleteDesignation %>">
     <!-- Status Notification Alert Banner -->
          <div id="statusBox" class="hidden fixed top-6 left-1/2 -translate-x-1/2 z-50 p-4 rounded-xl text-xs font-black uppercase tracking-widest text-center shadow-2xl border transition-all duration-300 transform scale-95 opacity-0 animate-fade-in" style="min-width: 20rem; pointer-events: none;"></div>
             
@@ -57,10 +55,11 @@
         </header>
 
         <!-- Main Content Area: Side-by-Side arrangement matches Sites and Suppliers perfectly -->
-        <main class="max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 items-start bg-slate-900">
+        <main class="max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 <%= canCreateDesignation || canEditDesignation ? 'lg:grid-cols-3' : '' %> gap-6 flex-1 items-start bg-slate-900">
             
             
             <!-- LEFT PANEL: Trade Designation Sidebar Form Card Component -->
+            <% if (canCreateDesignation || canEditDesignation) { %>
             <div class="lg:col-span-1 w-full">
                 <section class="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-2xl space-y-4">
                     <div class="mb-5">
@@ -100,7 +99,7 @@
                         </div>
 
                         <div class="flex flex-col gap-2 pt-2">
-                            <button type="submit" id="submitBtn" 
+                            <button type="submit" id="submitBtn" <%= canCreateDesignation ? '' : 'disabled' %>
                                 class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10 active:scale-[0.99]">
                                 Add Designation
                             </button>
@@ -112,8 +111,9 @@
                     </form>
                 </section>
             </div>
+            <% } %>
             <!-- RIGHT PANEL: Live Trade Directory Table & Search Filter Bar Layout -->
-            <div class="lg:col-span-2 w-full space-y-4">
+            <div class="<%= canCreateDesignation || canEditDesignation ? 'lg:col-span-2' : '' %> w-full space-y-4">
                 <section class="space-y-4 flex flex-col bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl w-full">
                      
                      <!-- HORIZONTAL FILTER TOOL DECK -->
@@ -170,6 +170,10 @@
     <!-- Script Engine Execution Matrix Pipeline -->
     <script>
         const token = localStorage.getItem('token');
+        const pagePermissions = document.body.dataset;
+        const canCreateDesignations = pagePermissions.canCreateDesignation === 'true';
+        const canEditDesignations = pagePermissions.canEditDesignation === 'true';
+        const canDeleteDesignations = pagePermissions.canDeleteDesignation === 'true';
         let allDesignations = [];
         let currentStatusFilter = 'Active';
 
@@ -252,17 +256,19 @@
                     </td>
                     <td class="px-6 py-4 text-right">
                         <div class="flex justify-end gap-2">
-                            <button onclick="populateEdit('${des._id}')" class="bg-blue-600/10 text-blue-400 border border-blue-500/10 px-2.5 py-1 text-[11px] font-bold rounded-lg shadow-sm hover:bg-blue-600 hover:text-white transition">Edit</button>
-                            <button onclick="deactivateDesignation('${des._id}')" class="${actionBtnStyle} px-2.5 py-1 text-[11px] font-bold rounded-lg shadow-sm transition">
+                            ${canEditDesignations ? `<button onclick="populateEdit('${des._id}')" class="bg-blue-600/10 text-blue-400 border border-blue-500/10 px-2.5 py-1 text-[11px] font-bold rounded-lg shadow-sm hover:bg-blue-600 hover:text-white transition">Edit</button>` : ''}
+                            ${canDeleteDesignations ? `<button onclick="deactivateDesignation('${des._id}')" class="${actionBtnStyle} px-2.5 py-1 text-[11px] font-bold rounded-lg shadow-sm transition">
                                 ${actionButtonText}
-                            </button>
+                            </button>` : ''}
+                            ${!canEditDesignations && !canDeleteDesignations ? '<span class="text-[10px] font-semibold text-slate-500">Read only</span>' : ''}
                         </div>
                     </td>`;
                 tbody.appendChild(tr);
             });
         }
 
-        document.getElementById('designationForm').addEventListener('submit', async (e) => {
+        const designationForm = document.getElementById('designationForm');
+        if (designationForm) designationForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const id = document.getElementById('designationId').value;
             const payload = {
@@ -271,6 +277,10 @@
                 status: document.getElementById('status').value
             };
             const isEdit = id.length > 0;
+            if (isEdit ? !canEditDesignations : !canCreateDesignations) {
+                showAlert('You do not have permission for this designation action.', 'error');
+                return;
+            }
             try {
                 const res = await fetch(isEdit ? `/designation/update/${id}` : '/designation/create', {
                     method: isEdit ? 'PUT' : 'POST',
@@ -284,6 +294,7 @@
         });
 
         function populateEdit(id) {
+            if (!canEditDesignations) return;
             const des = allDesignations.find(d => d._id === id);
             if (!des) return;
             document.getElementById('designationId').value = des._id;
@@ -293,11 +304,13 @@
             
             document.getElementById('formTitle').innerText = "✏️ Modify Role Classification";
             document.getElementById('submitBtn').innerText = "Update Classification";
+            document.getElementById('submitBtn').disabled = false;
             document.getElementById('submitBtn').className = "w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition";
             document.getElementById('cancelEditBtn').classList.remove('hidden');
         }
 
         async function deactivateDesignation(id) {
+            if (!canDeleteDesignations) return;
             const confirmed = await openProfessionalConfirm("Are you sure you want to alter this job role designation status configuration?", "Change Designation Status");
             if (!confirmed) return;
             try {
@@ -312,16 +325,19 @@
         document.getElementById('searchInput').addEventListener('input', applyGlobalFilters);
 
         function resetForm() {
+            if (!designationForm) return;
             document.getElementById('designationForm').reset();
             document.getElementById('designationId').value = "";
             document.getElementById('riskLevel').value = "";
             document.getElementById('status').value = "";
             document.getElementById('formTitle').innerText = "📋 Catalog Trade Role";
             document.getElementById('submitBtn').innerText = "Add Designation";
+            document.getElementById('submitBtn').disabled = !canCreateDesignations;
             document.getElementById('submitBtn').className = "w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10";
             document.getElementById('cancelEditBtn').classList.add('hidden');
         }
-        document.getElementById('cancelEditBtn').addEventListener('click', resetForm);
+        const cancelEditButton = document.getElementById('cancelEditBtn');
+        if (cancelEditButton) cancelEditButton.addEventListener('click', resetForm);
 
         function showAlert(msg, type) {
     const sb = document.getElementById('statusBox');

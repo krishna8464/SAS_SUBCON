@@ -7,16 +7,10 @@
     <title>SAS_SUBCON - Applicant Verification File</title>
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
     <script src="/js/professional_ui.js"></script>
-    <link rel="stylesheet" href="/css/theme.css">
+    <link rel="stylesheet" href="/css/theme.css?v=5">
     <link rel="stylesheet" href="/css/company_brand.css">
     <script src="/js/theme_manager.js"></script>
     <script src="/js/company_brand.js"></script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
-        }
-    </script>
     <style>
         @media print {
             @page {
@@ -485,10 +479,16 @@
 
                 // Global Lifecycle Wrapper Badge
                 const gBadge = document.getElementById('globalLifecycleStatusBadge');
-                gBadge.innerText = req.status;
-                if (req.status === 'Approved') gBadge.className = "text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1.5 font-black uppercase tracking-wider rounded-xl";
-                else if (req.status.includes('Resubmit')) gBadge.className = "text-xs bg-rose-500/10 text-rose-400 border border-rose-500/20 px-3 py-1.5 font-black uppercase tracking-wider rounded-xl";
-                else gBadge.className = "text-xs bg-amber-500/10 text-amber-400 border border-amber-500/20 px-3 py-1.5 font-black uppercase tracking-wider rounded-xl";
+                const lifecycleStatus = typeof req.status === 'string' ? req.status : 'Under Review';
+                const lifecycleTone = lifecycleStatus === 'Approved'
+                    ? 'status-badge--approved bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                    : lifecycleStatus === 'Rejected' || lifecycleStatus === 'Cancelled' || lifecycleStatus.includes('Resubmit')
+                        ? `${lifecycleStatus === 'Cancelled' ? 'status-badge--cancelled' : 'status-badge--rejected'} bg-rose-500/10 text-rose-400 border-rose-500/20`
+                        : lifecycleStatus === 'Pending Site Admin'
+                            ? 'status-badge--info bg-blue-500/10 text-blue-400 border-blue-500/20'
+                            : 'status-badge--pending bg-amber-500/10 text-amber-400 border-amber-500/20';
+                gBadge.innerText = lifecycleStatus;
+                gBadge.className = `status-badge ${lifecycleTone} text-xs px-3 py-1.5 font-black uppercase tracking-wider rounded-xl`;
 
                 // 4. CHECK CIVIL ID CONFLICT AT ANOTHER SITE (HO Warning)
                 checkAndRenderCivilIdActiveConflict(data.active_conflict, req.civil_id);
@@ -732,10 +732,10 @@
             bg.innerText = stateValue;
             tx.innerText = noteText || "Awaiting evaluation check-in loops...";
 
-            if (stateValue === 'Approved') bg.className = "px-2 py-0.5 font-black text-[10px] uppercase rounded border bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
-            else if (stateValue === 'Resubmit') bg.className = "px-2 py-0.5 font-black text-[10px] uppercase rounded border bg-rose-500/10 text-rose-400 border-rose-500/20";
-            else if (stateValue === 'Not Required') bg.className = "px-2 py-0.5 font-black text-[10px] uppercase rounded border bg-slate-900 text-slate-500 border-slate-800";
-            else bg.className = "px-2 py-0.5 font-black text-[10px] uppercase rounded border bg-amber-500/10 text-amber-400 border-amber-500/20 animate-pulse";
+            if (stateValue === 'Approved') bg.className = "status-badge status-badge--approved px-2 py-0.5 font-black text-[10px] uppercase rounded border bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
+            else if (stateValue === 'Resubmit') bg.className = "status-badge status-badge--rejected px-2 py-0.5 font-black text-[10px] uppercase rounded border bg-rose-500/10 text-rose-400 border-rose-500/20";
+            else if (stateValue === 'Not Required') bg.className = "status-badge status-badge--neutral px-2 py-0.5 font-black text-[10px] uppercase rounded border bg-slate-900 text-slate-500 border-slate-800";
+            else bg.className = "status-badge status-badge--pending px-2 py-0.5 font-black text-[10px] uppercase rounded border bg-amber-500/10 text-amber-400 border-amber-500/20 animate-pulse";
         }
 
         function paintHistoryChronologyTimeline(historyArray) {

@@ -1,0 +1,23 @@
+@import "tailwindcss" source(none);
+@source "../../views";
+@source "../js";
+
+@theme {
+  --font-sans: "Lato", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Archivo", Inter, system-ui, sans-serif;
+  --font-body: "Lato", Inter, system-ui, sans-serif;
+  --font-mono: "Source Code Pro", "Cascadia Code", Consolas, monospace;
+
+  --color-light-primary: #0142cd;
+  --color-light-primary-container: #1e40af;
+  --color-light-secondary: #475569;
+  --color-light-tertiary: #005c55;
+  --color-light-error: #be0037;
+  --color-light-warning: #904d00;
+  --color-light-success: #006c4e;
+  --color-light-background: #f8fafc;
+  --color-light-surface: #ffffff;
+  --color-light-surface-container-low: #f1f5f9;
+  --color-light-outline: #6e7977;
+  --color-light-outline-variant: #bdc9c6;
+}

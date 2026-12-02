@@ -21,7 +21,8 @@ const UserSchema = new mongoose.Schema({
     role: {
         type: String,
         required: true,
-        enum: ['HO', 'SITE_HSE', 'SITE_MEDIC', 'SITE_MANAGER', 'SUPPLIER', 'ERP_TEAM', 'DEVELOPER', 'GM']
+        trim: true,
+        uppercase: true
     },
     site_id: {
         type: mongoose.Schema.Types.ObjectId,
@@ -32,6 +33,13 @@ const UserSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: "Supplier",
         default: null // Only populated if role === 'SUPPLIER'
+    },
+    permissionOverrides: {
+        type: [{
+            pageKey: { type: String, required: true },
+            actions: { type: [String], default: [] }
+        }],
+        default: []
     },
     cell_number: {
         type: String,

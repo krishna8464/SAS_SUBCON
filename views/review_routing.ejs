@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <%- include("partials/pwa_head") %>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAS_SUBCON - Review Routing</title>
+    <link rel="stylesheet" href="/css/theme.css?v=5">
+    <link rel="stylesheet" href="/css/company_brand.css">
+    <script defer src="/js/theme_manager.js"></script>
+</head>
+<%
+    const routingActions = (pagePermissions && pagePermissions['review-routing']) || [];
+    const canEditRouting = routingActions.includes('edit');
+%>
+<body class="min-h-screen bg-slate-50 text-slate-900"
+    data-can-edit-routing="<%= canEditRouting %>">
+    <main class="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+        <header class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex items-center gap-4">
+                <a href="/user/dashboard-view" class="sas-nav-logo-badge" title="SAS_SUBCON Dashboard">
+                    <img src="/images/sas-subcon-logo.svg" alt="SAS_SUBCON" class="sas-nav-logo-img">
+                </a>
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-widest text-blue-800">SAS_SUBCON · <%= user.role %></p>
+                    <h1 class="mt-1 text-2xl font-black text-slate-900">Medic &amp; HSE Review Routing</h1>
+                    <p class="mt-1 text-sm text-slate-600">Choose which review site handles each application site.</p>
+                </div>
+            </div>
+            <a href="/user/dashboard-view" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100">Back to dashboard</a>
+        </header>
+
+        <section class="rounded-2xl border border-blue-200 bg-blue-50 p-5 text-sm leading-6 text-blue-950">
+            These settings route the Medic and HSE approvals to the selected review teams. They do not change the worker's requested work site. Unconfigured sites route reviews to their own site by default.
+        </section>
+
+        <section class="space-y-4">
+            <% if (!sites.length) { %>
+                <div class="rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900">No active sites are available. Activate or add sites before setting review routes.</div>
+            <% } %>
+            <% sites.forEach(function(site) {
+                const currentRoute = routingByTarget[String(site._id)] || { medicSiteId: String(site._id), hseSiteId: String(site._id) };
+            %>
+                <form class="routing-card grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:grid-cols-[1fr_1.2fr_1.2fr_auto] lg:items-end" data-target-site-id="<%= site._id %>">
+                    <div>
+                        <p class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Application / work site</p>
+                        <h2 class="mt-1 font-extrabold text-slate-900"><%= site.site_name %></h2>
+                        <p class="text-xs text-slate-600"><%= site.site_code %> · <%= site.location %></p>
+                    </div>
+                    <label class="text-xs font-bold text-slate-700">
+                        Medic review site
+                        <select name="medicReviewSiteId" required <%= canEditRouting ? '' : 'disabled' %> class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 disabled:opacity-60">
+                            <% sites.forEach(function(option) { %>
+                                <option value="<%= option._id %>" <%= currentRoute.medicSiteId === String(option._id) ? 'selected' : '' %>><%= option.site_name %> (<%= option.site_code %>)</option>
+                            <% }); %>
+                        </select>
+                    </label>
+                    <label class="text-xs font-bold text-slate-700">
+                        HSE review site
+                        <select name="hseReviewSiteId" required <%= canEditRouting ? '' : 'disabled' %> class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 disabled:opacity-60">
+                            <% sites.forEach(function(option) { %>
+                                <option value="<%= option._id %>" <%= currentRoute.hseSiteId === String(option._id) ? 'selected' : '' %>><%= option.site_name %> (<%= option.site_code %>)</option>
+                            <% }); %>
+                        </select>
+                    </label>
+                    <% if (canEditRouting) { %><button type="submit" class="rounded-lg bg-blue-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-900">Save routing</button><% } %>
+                    <p class="routing-message hidden text-xs font-semibold lg:col-span-4" role="status" aria-live="polite"></p>
+                </form>
+            <% }); %>
+        </section>
+    </main>
+
+    <script>
+        const canEditRoutingPermission = document.body.dataset.canEditRouting === 'true';
+        document.querySelectorAll(".routing-card").forEach(form => {
+            form.addEventListener("submit", async event => {
+                event.preventDefault();
+                if (!canEditRoutingPermission) return;
+                const message = form.querySelector(".routing-message");
+                const button = form.querySelector("button[type='submit']");
+                const token = localStorage.getItem("token");
+                button.disabled = true;
+                message.classList.remove("hidden", "text-emerald-700", "text-rose-700");
+                message.textContent = "Saving…";
+
+                try {
+                    const response = await fetch(`/admin-review/review-routing/${encodeURIComponent(form.dataset.targetSiteId)}`, {
+                        method: "PUT",
+                        headers: {
+                            "Authorization": `Bearer ${token}`,
+                            "Content-Type": "application/json",
+                            "Accept": "application/json"
+                        },
+                        body: JSON.stringify({
+                            medicReviewSiteId: form.elements.medicReviewSiteId.value,
+                            hseReviewSiteId: form.elements.hseReviewSiteId.value
+                        })
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.message || "Unable to save routing.");
+                    message.classList.add("text-emerald-700");
+                    message.textContent = result.message;
+                } catch (error) {
+                    message.classList.add("text-rose-700");
+                    message.textContent = error.message || "Unable to save routing.";
+                } finally {
+                    message.classList.remove("hidden");
+                    button.disabled = false;
+                }
+            });
+        });
+    </script>
+</body>
+</html>

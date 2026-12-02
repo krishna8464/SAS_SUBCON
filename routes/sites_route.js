@@ -9,11 +9,20 @@ const {
     dehireWorker
 } = require("../controllers/sites_controller");
 const { authMiddleware } = require("../middleware/auth");
-const { authorizeRoles } = require("../middleware/role_access");
+const { authorizeAnyPagePermission, authorizeRoles } = require("../middleware/role_access");
 
 const Siteroute = express.Router();
 
-Siteroute.get("/manage-sites", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER', 'SITE_MANAGER'), (req, res) => res.render("manage_sites", { role: req.user.role, user: req.user }));
+Siteroute.get("/manage-sites", authMiddleware, authorizeAnyPagePermission(
+    ["site-management", "site-roster"],
+    "view",
+    ["DEVELOPER", "SITE_MANAGER"]
+), (req, res) => res.render("manage_sites", {
+    role: req.user.role,
+    user: req.user,
+    pagePermissions: req.user.pagePermissions,
+    scopeType: req.user.scopeType
+}));
 
 // 🌟 SUBCONTRACTOR ACTIVE WORKER SEARCH & DEHIRE PIPELINE (SITE_MANAGER, HO, ERP_TEAM, DEVELOPER)
 Siteroute.get("/workers/active", authMiddleware, authorizeRoles('SITE_MANAGER', 'HO', 'ERP_TEAM', 'DEVELOPER'), searchActiveWorkers);
@@ -21,10 +30,18 @@ Siteroute.get("/workers/search", authMiddleware, authorizeRoles('SITE_MANAGER', 
 Siteroute.put("/workers/dehire/:id", authMiddleware, authorizeRoles('SITE_MANAGER', 'HO', 'ERP_TEAM', 'DEVELOPER'), dehireWorker);
 Siteroute.post("/workers/dehire/:id", authMiddleware, authorizeRoles('SITE_MANAGER', 'HO', 'ERP_TEAM', 'DEVELOPER'), dehireWorker);
 
-Siteroute.post("/create", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), createSite);
-Siteroute.get("/all", authMiddleware, getAllSites);
-Siteroute.get("/:id", authMiddleware, getSiteById);
-Siteroute.put("/update/:id", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), updateSite);
-Siteroute.delete("/delete/:id", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), deleteSite);
+Siteroute.post("/create", authMiddleware, authorizeRoles('DEVELOPER'), createSite);
+Siteroute.get("/all", authMiddleware, authorizeAnyPagePermission(
+    ["site-management", "site-roster", "user-management", "mobilization"],
+    "view",
+    ["DEVELOPER", "SITE_MANAGER", "SUPPLIER"]
+), getAllSites);
+Siteroute.get("/:id", authMiddleware, authorizeAnyPagePermission(
+    ["site-management", "site-roster"],
+    "view",
+    ["DEVELOPER", "SITE_MANAGER"]
+), getSiteById);
+Siteroute.put("/update/:id", authMiddleware, authorizeRoles('DEVELOPER'), updateSite);
+Siteroute.delete("/delete/:id", authMiddleware, authorizeRoles('DEVELOPER'), deleteSite);
 
 module.exports = { Siteroute };

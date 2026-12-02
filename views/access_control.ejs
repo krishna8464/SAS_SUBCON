@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <%- include("partials/pwa_head") %>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SAS_SUBCON - Access Control</title>
+  <link rel="stylesheet" href="/css/theme.css?v=5">
+  <link rel="stylesheet" href="/css/company_brand.css">
+  <script src="/js/professional_ui.js"></script>
+  <script src="/js/auth_guard.js?v=4"></script>
+</head>
+<body class="min-h-screen bg-slate-900 text-slate-100">
+  <header class="bg-slate-950 border-b border-slate-800 px-6 py-4">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <a href="/user/dashboard-view" class="sas-nav-logo-badge" title="SAS_SUBCON Dashboard">
+        <img src="/images/sas-subcon-logo.svg" alt="SAS_SUBCON" class="sas-nav-logo-img">
+      </a>
+      <div class="mr-auto">
+        <p class="text-xs uppercase tracking-[0.2em] text-cyan-400 font-bold">Administration</p>
+        <h1 class="text-2xl font-black text-white">Access Control</h1>
+      </div>
+      <nav class="flex flex-wrap gap-2" aria-label="Administration navigation">
+        <a href="/user/manage-users" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200">Users</a>
+        <a href="/user/dashboard-view" class="sas-dashboard-link">Dashboard</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto p-5 md:p-8 space-y-6">
+    <section class="rounded-2xl border border-slate-800 bg-slate-950 p-5 md:p-7">
+      <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-black text-white">Role templates and individual access</h2>
+          <p class="mt-1 max-w-3xl text-sm text-slate-400">Choose which registered application pages each role or user can view, create, edit, or delete. Server-side checks enforce these permissions.</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-3">
+          <label class="text-xs font-bold uppercase tracking-wider text-slate-400">
+            Manage
+            <select id="targetType" class="mt-1 block rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">
+              <option value="role">Role template</option>
+              <option value="user">Individual user</option>
+            </select>
+          </label>
+          <label class="text-xs font-bold uppercase tracking-wider text-slate-400">
+            Select target
+            <select id="targetSelect" class="mt-1 block min-w-56 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"></select>
+          </label>
+        </div>
+      </div>
+
+      <form id="createRoleForm" class="mt-6 grid grid-cols-1 md:grid-cols-4 gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+        <div class="md:col-span-1">
+          <label for="newRoleName" class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Role key</label>
+          <input id="newRoleName" required maxlength="40" pattern="[A-Za-z][A-Za-z0-9_]{1,39}" placeholder="e.g. CAMP_COORDINATOR" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
+        </div>
+        <div class="md:col-span-1">
+          <label for="newRoleLabel" class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Display name</label>
+          <input id="newRoleLabel" required maxlength="60" placeholder="Camp Coordinator" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
+        </div>
+        <div>
+          <label for="newRoleScope" class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Data scope</label>
+          <select id="newRoleScope" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
+            <option value="global">Global</option>
+            <option value="site">Assigned site</option>
+            <option value="supplier">Assigned supplier</option>
+          </select>
+        </div>
+        <div class="flex items-end">
+          <button type="submit" class="w-full rounded-lg bg-cyan-700 px-4 py-2 text-xs font-black uppercase tracking-wider text-white hover:bg-cyan-600">Create custom role</button>
+        </div>
+      </form>
+
+      <div id="accessMessage" class="mt-4 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
+      <div id="permissionGridWrap" class="mt-5 overflow-x-auto rounded-xl border border-slate-800">
+        <table class="w-full min-w-[760px] text-left">
+          <thead class="bg-slate-900 text-[10px] uppercase tracking-wider text-slate-400">
+            <tr id="permissionTableHead">
+              <th class="px-4 py-3">Application page</th>
+              <th class="px-4 py-3">Use role default</th>
+              <th class="px-4 py-3">View</th>
+              <th class="px-4 py-3">Create</th>
+              <th class="px-4 py-3">Edit</th>
+              <th class="px-4 py-3">Delete</th>
+            </tr>
+          </thead>
+          <tbody id="permissionTableBody" class="divide-y divide-slate-800 text-sm"></tbody>
+        </table>
+      </div>
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <p id="permissionHint" class="text-xs text-slate-500">The Operations Dashboard and Access Control are protected system pages.</p>
+        <button id="savePermissions" type="button" class="rounded-lg bg-emerald-700 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white hover:bg-emerald-600">Save permissions</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const authToken = localStorage.getItem("token");
+    const targetType = document.getElementById("targetType");
+    const targetSelect = document.getElementById("targetSelect");
+    const tableBody = document.getElementById("permissionTableBody");
+    const messageBox = document.getElementById("accessMessage");
+    let accessData = { roles: [], users: [], pages: [] };
+    let selectedAccess = null;
+
+    function showMessage(message, isError) {
+      messageBox.textContent = message;
+      messageBox.className = "mt-4 rounded-lg border px-4 py-3 text-sm " +
+        (isError ? "border-rose-500/30 bg-rose-500/10 text-rose-200" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-200");
+    }
+
+    async function requestJson(url, options) {
+      const response = await fetch(url, {
+        ...options,
+        headers: {
+          ...(options && options.headers ? options.headers : {}),
+          "Authorization": `Bearer ${authToken}`,
+          ...(options && options.body ? { "Content-Type": "application/json" } : {})
+        }
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "The request could not be completed.");
+      return data;
+    }
+
+    function setTargetOptions() {
+      const type = targetType.value;
+      const items = type === "role" ? accessData.roles : accessData.users;
+      targetSelect.replaceChildren();
+      items.forEach(item => {
+        const option = document.createElement("option");
+        option.value = type === "role" ? item.name : item._id;
+        option.textContent = type === "role" ? `${item.label} (${item.name})` : `${item.name} — ${item.email} (${item.role})`;
+        targetSelect.appendChild(option);
+      });
+      document.getElementById("createRoleForm").classList.toggle("hidden", type !== "role");
+    }
+
+    function appendActionCell(row, page, action, actions, disabled) {
+      const cell = document.createElement("td");
+      cell.className = "px-4 py-3";
+      if (!page.actions.includes(action)) {
+        cell.textContent = "—";
+        cell.classList.add("text-slate-600");
+        row.appendChild(cell);
+        return;
+      }
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.dataset.action = action;
+      checkbox.checked = actions.includes(action);
+      checkbox.disabled = disabled;
+      checkbox.className = "h-4 w-4 accent-cyan-500 disabled:opacity-60";
+      checkbox.setAttribute("aria-label", `${action} ${page.label}`);
+      cell.appendChild(checkbox);
+      row.appendChild(cell);
+    }
+
+    function renderPermissions() {
+      tableBody.replaceChildren();
+      const isUser = targetType.value === "user";
+      const pages = accessData.pages.filter(page => !page.protected);
+      document.getElementById("permissionTableHead").children[1].classList.toggle("hidden", !isUser);
+
+      pages.forEach(page => {
+        const row = document.createElement("tr");
+        row.className = "bg-slate-950 hover:bg-slate-900/60";
+        row.dataset.pageKey = page.key;
+        const label = document.createElement("td");
+        label.className = "px-4 py-3 font-semibold text-slate-200";
+        label.textContent = page.label;
+        row.appendChild(label);
+
+        const roleActions = selectedAccess.rolePermissions || selectedAccess.permissions || {};
+        const inheritedActions = roleActions[page.key] || [];
+        const hasOverride = selectedAccess.overrides && Object.prototype.hasOwnProperty.call(selectedAccess.overrides, page.key);
+        let useRoleDefault = null;
+        if (isUser) {
+          const inheritCell = document.createElement("td");
+          inheritCell.className = "px-4 py-3";
+          useRoleDefault = document.createElement("input");
+          useRoleDefault.type = "checkbox";
+          useRoleDefault.className = "h-4 w-4 accent-cyan-500";
+          useRoleDefault.checked = !hasOverride;
+          useRoleDefault.setAttribute("aria-label", `Inherit role template for ${page.label}`);
+          inheritCell.appendChild(useRoleDefault);
+          row.appendChild(inheritCell);
+        }
+
+        const actions = hasOverride ? selectedAccess.overrides[page.key] : inheritedActions;
+        for (const action of ["view", "create", "edit", "delete"]) {
+          appendActionCell(row, page, action, actions, isUser && !hasOverride);
+        }
+        if (useRoleDefault) {
+          useRoleDefault.addEventListener("change", () => {
+            row.querySelectorAll("input[data-action]").forEach(input => {
+              input.disabled = useRoleDefault.checked;
+              if (!useRoleDefault.checked && !hasOverride) input.checked = inheritedActions.includes(input.dataset.action);
+            });
+          });
+        }
+        tableBody.appendChild(row);
+      });
+    }
+
+    async function loadSelectedPermissions() {
+      if (!targetSelect.value) {
+        tableBody.replaceChildren();
+        return;
+      }
+      try {
+        const query = targetType.value === "role"
+          ? `type=role&name=${encodeURIComponent(targetSelect.value)}`
+          : `type=user&id=${encodeURIComponent(targetSelect.value)}`;
+        selectedAccess = await requestJson(`/admin-review/access-control/permissions?${query}`);
+        renderPermissions();
+        document.getElementById("savePermissions").disabled =
+          (targetType.value === "role" && selectedAccess.role.name === "DEVELOPER")
+          || (targetType.value === "user" && selectedAccess.user.role === "DEVELOPER");
+      } catch (error) {
+        showMessage(error.message, true);
+      }
+    }
+
+    async function refreshAccessData(preferredTarget) {
+      accessData = await requestJson("/admin-review/access-control/data");
+      setTargetOptions();
+      if (preferredTarget) targetSelect.value = preferredTarget;
+      await loadSelectedPermissions();
+    }
+
+    targetType.addEventListener("change", () => {
+      setTargetOptions();
+      loadSelectedPermissions();
+    });
+    targetSelect.addEventListener("change", loadSelectedPermissions);
+
+    document.getElementById("savePermissions").addEventListener("click", async () => {
+      if (!selectedAccess || !targetSelect.value) return;
+      const isUser = targetType.value === "user";
+      const permissions = [];
+      tableBody.querySelectorAll("tr[data-page-key]").forEach(row => {
+        const inherit = row.querySelector('input[type="checkbox"]:not([data-action])');
+        if (isUser && inherit && inherit.checked) return;
+        permissions.push({
+          pageKey: row.dataset.pageKey,
+          actions: [...row.querySelectorAll("input[data-action]:checked")].map(input => input.dataset.action)
+        });
+      });
+
+      try {
+        const url = isUser
+          ? `/admin-review/access-control/users/${encodeURIComponent(targetSelect.value)}`
+          : `/admin-review/access-control/roles/${encodeURIComponent(targetSelect.value)}`;
+        await requestJson(url, {
+          method: "PUT",
+          body: JSON.stringify(isUser ? { overrides: permissions } : { permissions })
+        });
+        showMessage("Permissions saved successfully.", false);
+        await loadSelectedPermissions();
+      } catch (error) {
+        showMessage(error.message, true);
+      }
+    });
+
+    document.getElementById("createRoleForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const name = document.getElementById("newRoleName").value.trim();
+      try {
+        await requestJson("/admin-review/access-control/roles", {
+          method: "POST",
+          body: JSON.stringify({
+            name,
+            label: document.getElementById("newRoleLabel").value.trim(),
+            scopeType: document.getElementById("newRoleScope").value
+          })
+        });
+        event.target.reset();
+        targetType.value = "role";
+        await refreshAccessData(name.toUpperCase());
+        showMessage("Custom role created. Assign its pages, then select it when provisioning users.", false);
+      } catch (error) {
+        showMessage(error.message, true);
+      }
+    });
+
+    if (!authToken) {
+      window.location.replace("/user/login-page");
+    } else {
+      refreshAccessData().catch(error => showMessage(error.message, true));
+    }
+  </script>
+</body>
+</html>

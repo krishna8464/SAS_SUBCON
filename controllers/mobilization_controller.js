@@ -35,6 +35,30 @@ const normalizeDate = (value) => {
     return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
+function getScopedMobilizationQuery(user, requestId) {
+    if (user.scopeType === "global") return { _id: requestId };
+    if (user.scopeType === "site" && user.site_id) {
+        return { _id: requestId, target_site_id: user.site_id };
+    }
+    const supplierId = user.supplier_id || user.supplierId || user.sub_company_id;
+    if (user.scopeType === "supplier" && supplierId) {
+        return { _id: requestId, sub_company_id: supplierId };
+    }
+    return { _id: null };
+}
+
+function canAccessMobilizationRequest(user, request) {
+    if (user.scopeType === "global") return true;
+    const requestSiteId = request.target_site_id && (request.target_site_id._id || request.target_site_id);
+    const requestSupplierId = request.sub_company_id && (request.sub_company_id._id || request.sub_company_id);
+    if (user.scopeType === "site" && user.site_id) {
+        return String(requestSiteId) === String(user.site_id);
+    }
+    const supplierId = user.supplier_id || user.supplierId || user.sub_company_id;
+    return user.scopeType === "supplier" && Boolean(supplierId)
+        && String(requestSupplierId) === String(supplierId);
+}
+
 const createMobilizationRequest = async (req, res) => {
     const temporaryFilesToCleanup = [];
 
@@ -45,19 +69,30 @@ const createMobilizationRequest = async (req, res) => {
             sponsor_company, urgency, remarks 
         } = req.body;
 
-        const sub_company_id = 
+        const supplierId =
             req.user.supplier_id || 
             req.user.supplierId || 
-            req.user.sub_company_id || 
-            req.user.id || 
-            req.user.userid; 
+            req.user.sub_company_id;
+        const sub_company_id = supplierId || (
+            req.user.isCustomRole ? req.body.sub_company_id : req.user.id || req.user.userid
+        );
 
         if (!sub_company_id) {
-            return res.status(401).json({ message: "Authorization Blocked! Session missing supplier link." });
+            return res.status(400).json({ message: "Select a supplier for this mobilization request." });
+        }
+        if (req.user.isCustomRole && req.user.scopeType !== "supplier" && !req.body.sub_company_id) {
+            return res.status(403).json({ message: "This role must be supplier-scoped or select a supplier to submit workers." });
         }
 
         if (!civil_id || !employee_name || !nationality || !dob || !mobile_number || !designation_id || !civil_expire || !accommodation_type || !target_site_id || !sponsor_company) {
             return res.status(400).json({ message: "All required fields are mandatory." });
+        }
+        if (req.user.isCustomRole && req.user.scopeType === "site"
+            && String(target_site_id) !== String(req.user.site_id)) {
+            return res.status(403).json({ message: "The selected site is outside your assigned scope." });
+        }
+        if (!mongoose.Types.ObjectId.isValid(String(sub_company_id))) {
+            return res.status(400).json({ message: "Choose a valid supplier." });
         }
 
         // 🌟 SAFETY GUARD A: Ensure req.files handles are populated by Multer fields middleware
@@ -181,9 +216,7 @@ const createMobilizationRequest = async (req, res) => {
 // 2. FETCH HISTORICAL MOBILIZATION LOGS FOR THE SPECIFIC LOGGED SUPPLIER ONLY
 const getSupplierOwnMobilizations = async (req, res) => {
     try {
-        console.log("Decoding authorization request token content details inside session tracking...", req.user);
-
-        if (['HO', 'ERP_TEAM', 'DEVELOPER'].includes(req.user.role)) {
+        if (req.user.scopeType === "global") {
             const history = await MobilizationRequest.find({})
                 .populate("designation_id", "title risk_level")
                 .populate("target_site_id", "site_name location")
@@ -193,10 +226,21 @@ const getSupplierOwnMobilizations = async (req, res) => {
             return res.status(200).json({ count: history.length, requests: history, scope: "global" });
         }
 
-        const companyId = 
+        const companyId =
             req.user.supplier_id || 
             req.user.supplierId || 
             req.user.sub_company_id;
+
+        if (req.user.scopeType === "site") {
+            const siteId = req.user.site_id || req.user.siteId;
+            if (!siteId) return res.status(403).json({ message: "Assigned site context is missing." });
+            const history = await MobilizationRequest.find({ target_site_id: siteId })
+                .populate("designation_id", "title risk_level")
+                .populate("target_site_id", "site_name location")
+                .populate("sub_company_id", "supplier_name registration_number contact_email")
+                .sort({ createdAt: -1 });
+            return res.status(200).json({ count: history.length, requests: history, scope: "site" });
+        }
 
         if (!companyId) {
             return res.status(400).json({ 
@@ -224,17 +268,22 @@ const dropMobilizationRequest = async (req, res) => {
             return res.status(400).json({ message: "Invalid mobilization request ID format." });
         }
 
-        const normalizedRole = String((req.user && req.user.role) || "").trim().toUpperCase();
-        const isAdminOperator = ["HO", "ERP_TEAM", "DEVELOPER"].includes(normalizedRole);
+        const isAdminOperator = req.user.scopeType === "global";
         const supplierId = req.user.supplier_id || req.user.supplierId;
 
-        if (!isAdminOperator && !supplierId) {
+        const siteId = req.user.site_id || req.user.siteId;
+        if (!isAdminOperator && req.user.scopeType === "supplier" && !supplierId) {
             return res.status(403).json({ message: "Access denied! Missing supplier context for withdrawal." });
+        }
+        if (!isAdminOperator && req.user.scopeType === "site" && !siteId) {
+            return res.status(403).json({ message: "Access denied! Missing site context for withdrawal." });
         }
 
         const query = isAdminOperator
             ? { _id: currentId }
-            : { _id: currentId, sub_company_id: new mongoose.Types.ObjectId(String(supplierId)) };
+            : req.user.scopeType === "site"
+                ? { _id: currentId, target_site_id: siteId }
+                : { _id: currentId, sub_company_id: new mongoose.Types.ObjectId(String(supplierId)) };
 
         const request = await MobilizationRequest.findOne(query);
 
@@ -343,7 +392,7 @@ const resubmitMobilizationDocuments = async (req, res) => {
         const { medical_file_url, hse_file_url, wqt_file_url } = req.body;
         const currentId = req.params.id;
 
-        const request = await MobilizationRequest.findOne({ _id: currentId, sub_company_id: req.user.supplier_id });
+        const request = await MobilizationRequest.findOne(getScopedMobilizationQuery(req, currentId));
         if (!request) return res.status(404).json({ message: "Mobilization worker file parameters not found or access unauthorized." });
 
         const updateFields = { status: "Under Review" }; // Re-inject document straight back into initial site reviewers queue
@@ -414,6 +463,13 @@ const getRequestDetailedContext = async (req, res) => {
             .populate("designation_id", "title risk_level description")
             .populate("target_site_id", "site_name location site_code manager_name contact_number")
             .populate("sub_company_id", "supplier_name registration_number contact_person cell_number");
+
+        if (!requestDoc) {
+            return res.status(404).json({ message: "Requested worker deployment profile pack not found." });
+        }
+        if (!canAccessMobilizationRequest(req.user, requestDoc)) {
+            return res.status(403).json({ message: "This mobilization request is outside your assigned scope." });
+        }
             
         // 🌟 ARCHITECTURAL UPGRADE: If by_user matches an ID string format, 
         // manually query the User collection right here to fetch their real profile name string cleanly!
@@ -433,10 +489,6 @@ const getRequestDetailedContext = async (req, res) => {
                     }
                 }
             }
-        }
-
-        if (!requestDoc) {
-            return res.status(404).json({ message: "Requested worker deployment profile pack not found." });
         }
 
         const SubcontractorEmployee = require("../models/subcontractor_employee");
@@ -472,6 +524,9 @@ const resubmitWorkerDocumentCorrection = async (req, res) => {
 
         const targetRequest = await MobilizationRequest.findById(targetId);
         if (!targetRequest) return res.status(404).json({ message: "Record index target not found." });
+        if (!canAccessMobilizationRequest(req.user, targetRequest)) {
+            return res.status(403).json({ message: "This mobilization request is outside your assigned scope." });
+        }
 
         // Handle file mapping from Multer fields parsing middleware layout layers
         let uploadedFileObject = null;
@@ -540,7 +595,10 @@ const parseBulkExcelRows = async (req, res) => {
         if (!rows.length) return res.status(400).json({ message: "The Excel worksheet contains no worker rows." });
 
         const supplierId = req.user.supplier_id || req.user.supplierId;
-        const invalidSupplier = !["SUPPLIER", "DEVELOPER"].includes(req.user.role) || (!supplierId && req.user.role === "SUPPLIER");
+        const isSupplierScoped = req.user.scopeType === "supplier";
+        const canBulkUpload = ["SUPPLIER", "DEVELOPER"].includes(req.user.role)
+            || (req.user.isCustomRole && ["supplier", "global"].includes(req.user.scopeType));
+        const invalidSupplier = !canBulkUpload || (isSupplierScoped && !supplierId);
         if (invalidSupplier) return res.status(403).json({ message: "Only suppliers or developers may load bulk workers." });
 
         // Preload active Sites and Designations for smart fuzzy matching
@@ -720,7 +778,7 @@ const submitBulkWorkers = async (req, res) => {
         if (!Array.isArray(workers) || !workers.length) return res.status(400).json({ message: "No workers supplied for bulk submission." });
 
         const supplierId = req.user.supplier_id || req.user.supplierId || req.user.sub_company_id || req.body.supplierId;
-        if (req.user.role === "SUPPLIER" && !supplierId) return res.status(400).json({ message: "Supplier context is missing." });
+        if (req.user.scopeType === "supplier" && !supplierId) return res.status(400).json({ message: "Supplier context is missing." });
 
         const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "workforce_docs" });
         const streamFile = (file) => new Promise((resolve, reject) => {
@@ -762,7 +820,13 @@ const submitBulkWorkers = async (req, res) => {
             const hseUrl = await streamFile(hse);
             const wqtUrl = isWelder ? await streamFile(wqt) : "";
 
-            const chosenSupplier = req.user.role === "DEVELOPER" && worker.sub_company_id ? worker.sub_company_id : supplierId;
+            if (req.user.isCustomRole && req.user.scopeType === "site"
+                && String(worker.target_site_id) !== String(req.user.site_id)) {
+                throw new Error(`Worker row ${index + 1}: site is outside your assigned scope.`);
+            }
+            const chosenSupplier = ["DEVELOPER"].includes(req.user.role) || (req.user.isCustomRole && req.user.scopeType === "global")
+                ? (worker.sub_company_id || supplierId)
+                : supplierId;
             if (!chosenSupplier) throw new Error(`Worker row ${index + 1}: supplier context is required.`);
 
             const request = await MobilizationRequest.create({
