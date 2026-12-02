@@ -1,54 +1,6 @@
 (function () {
   const token = localStorage.getItem('token');
-  const role = localStorage.getItem('role');
   const currentPath = window.location.pathname;
-
-  const roleRoutes = {
-    '/user/manage-users': ['HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/site/manage-sites': ['HO', 'ERP_TEAM', 'DEVELOPER', 'SITE_MANAGER'],
-    '/supplier/manage-suppliers': ['HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/designation/manage-designations': ['HO', 'ERP_TEAM', 'DEVELOPER', 'SITE_MANAGER'],
-    '/mobilization/portal': ['SUPPLIER', 'HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/mobilization/submissions': ['SUPPLIER', 'HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/mobilization/add-worker': ['SUPPLIER', 'HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/mobilization/bulk-upload': ['SUPPLIER', 'HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/user/medic-dashboard': ['SITE_MEDIC', 'HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/user/hse-dashboard': ['SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/admin-review/medic-deck': ['SITE_MEDIC', 'HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/admin-review/hse-deck': ['SITE_HSE', 'HO', 'ERP_TEAM', 'DEVELOPER'],
-    '/admin-review/report': ['HO', 'ERP_TEAM', 'DEVELOPER', 'GM']
-  };
-
-  const redirectByRole = () => {
-    if (!role) return '/user/login-page';
-    if (role === 'SUPPLIER') return '/mobilization/portal';
-    if (role === 'SITE_MEDIC') return '/admin-review/medic-deck';
-    if (role === 'SITE_HSE') return '/admin-review/hse-deck';
-    return '/user/dashboard-view';
-  };
-
-  const injectDashboardButton = () => {
-    if (role !== 'GM' && !['/user/dashboard-view', '/user/login-page'].includes(currentPath)) {
-      const existing = document.querySelector('[data-sas-dashboard-link]');
-      if (!existing) {
-        const button = document.createElement('a');
-        button.href = '/user/dashboard-view';
-        button.setAttribute('data-sas-dashboard-link', 'true');
-        button.className = 'bg-violet-600/20 hover:bg-violet-600/30 text-violet-200 text-xs font-bold px-3 py-2 rounded-xl border border-violet-500/30 transition';
-        button.innerHTML = 'Dashboard';
-
-        const nav = document.querySelector('header nav') || document.querySelector('header .flex.flex-wrap') || document.querySelector('header');
-        if (nav) {
-          nav.appendChild(button);
-        } else {
-          const fallback = document.createElement('div');
-          fallback.style.cssText = 'position:fixed;top:12px;right:12px;z-index:10000';
-          fallback.appendChild(button);
-          document.body.appendChild(fallback);
-        }
-      }
-    }
-  };
 
   if (!token) {
     if (currentPath !== '/user/login-page') {
@@ -62,15 +14,74 @@
     return;
   }
 
-  const allowedRoles = roleRoutes[currentPath];
-  if (allowedRoles && role && !allowedRoles.includes(role)) {
-    window.location.replace('/user/dashboard-view');
+  async function synchronizeNavigation() {
+    try {
+      const response = await fetch('/user/page-access', {
+        headers: { 'Authorization': `Bearer ${token}` },
+        credentials: 'same-origin'
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      const pages = Array.isArray(data.pages) ? data.pages : [];
+      const catalogByPath = new Map();
+      (data.catalog || []).forEach(page => {
+        const keys = catalogByPath.get(page.path) || [];
+        keys.push(page.key);
+        catalogByPath.set(page.path, keys);
+      });
+      const header = document.querySelector('header');
+      const nav = document.querySelector('header nav');
+
+      if (nav) {
+        nav.querySelectorAll('a[href]').forEach(link => {
+          const path = new URL(link.href, window.location.origin).pathname;
+          const pageKeys = catalogByPath.get(path);
+          if (pageKeys) {
+            const permitted = pageKeys.some(key =>
+            data.permissions && data.permissions[key] && data.permissions[key].includes('view')
+            );
+            link.hidden = !permitted;
+            link.classList.toggle('hidden', !permitted);
+          }
+        });
+
+        pages.filter(page => page.navigation !== false && page.path !== currentPath).forEach(page => {
+          const existing = [...nav.querySelectorAll('a[href]')].some(link =>
+            new URL(link.href, window.location.origin).pathname === page.path
+          );
+          if (existing) return;
+          const link = document.createElement('a');
+          link.href = page.path;
+          link.textContent = page.label;
+          link.className = 'rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700';
+          nav.appendChild(link);
+        });
+      }
+
+      const dashboard = pages.find(page => page.key === 'dashboard');
+      const dashboardAlreadyInNav = nav && [...nav.querySelectorAll('a[href]')].some(link =>
+        new URL(link.href, window.location.origin).pathname === '/user/dashboard-view'
+      );
+      if (dashboard && currentPath !== '/user/dashboard-view' && header
+          && !document.querySelector('[data-sas-dashboard-link]') && !dashboardAlreadyInNav) {
+        const button = document.createElement('a');
+        button.href = dashboard.path;
+        button.setAttribute('data-sas-dashboard-link', 'true');
+        button.className = 'sas-dashboard-link';
+        button.setAttribute('aria-label', 'Go to dashboard');
+        button.textContent = 'Dashboard';
+        const destination = nav || header.querySelector('.flex.flex-wrap') || header;
+        destination.appendChild(button);
+      }
+    } catch (error) {
+      console.error('Unable to synchronize page navigation:', error.message);
+    }
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', injectDashboardButton);
+    document.addEventListener('DOMContentLoaded', synchronizeNavigation);
   } else {
-    injectDashboardButton();
+    synchronizeNavigation();
   }
 
   window.handleLogout = async function () {

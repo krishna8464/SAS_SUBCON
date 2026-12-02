@@ -1,10 +1,10 @@
 (function () {
-  const STORAGE_KEY = 'sas_subcon_theme';
+  const STORAGE_KEY = 'sas_subcon_theme_v2';
 
   function preferredTheme() {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === 'light' || saved === 'dark') return saved;
-    return 'dark';
+    return 'light';
   }
 
   function applyTheme(theme) {

@@ -6,16 +6,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SAS_SUBCON - Identity Access Directory</title>
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
-    <script src="/js/auth_guard.js"></script>
+    <script src="/js/auth_guard.js?v=4"></script>
     <!-- Tailwind CSS Runtime CDN Engine Wrapper -->
-    <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script><script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
-        }
-    </script>
+    <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css?v=5"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script>
 </head>
-<body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0">
+<%
+    const userActions = (pagePermissions && pagePermissions['user-management']) || [];
+    const canCreateUser = userActions.includes('create');
+    const canEditUser = userActions.includes('edit');
+%>
+<body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0"
+    data-user-role="<%= role %>"
+    data-scope-type="<%= scopeType %>"
+    data-can-create-user="<%= canCreateUser %>"
+    data-can-edit-user="<%= canEditUser %>">
 
     <!-- UNIFIED FLOATING OVERLAY TOAST NOTICE CONTAINER -->
     <div id="statusBox" class="hidden fixed top-6 left-1/2 -translate-x-1/2 z-50 p-4 rounded-xl text-xs font-black uppercase tracking-widest text-center shadow-2xl border transition-all duration-300 transform scale-95 opacity-0" style="min-width: 22rem; pointer-events: none;"></div>
@@ -54,7 +58,7 @@
         <!-- MAIN LAYOUT MATRIX COMPONENT SECTION -->
         <main class="flex-1 w-full max-w-7xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <!-- LEFT PANEL: REGISTER USER CONTEXT CARD COMPONENT -->
-            <section class="lg:col-span-4 bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl space-y-4">
+            <section id="userProvisionSection" class="lg:col-span-4 bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl space-y-4 <%= canCreateUser ? '' : 'hidden' %>">
                 <div class="mb-4">
                     <!-- Unique explicit IDs added here to prevent document query selection crashes -->
                     <h3 id="formCardTitle" class="text-lg font-black text-white flex items-center gap-2">🔑 Provision Account</h3>
@@ -85,14 +89,6 @@
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Privilege Operational Role</label>
                         <select id="role" required onchange="handleRoleContextShifting()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition cursor-pointer">
                             <option value="" disabled selected>Select Authorization Role...</option>
-                            <option value="HO">🏢 HO (Head Office Operations)</option>
-                            <option value="SITE_HSE">🛡️ SITE_HSE (Safety Clearance Team)</option>
-                            <option value="SITE_MEDIC">🩺 SITE_MEDIC (Medical Clearance Team)</option>
-                            <option value="SITE_MANAGER">🫅 SITE_MANAGER (Site Admin Checker)</option>
-                            <option value="SUPPLIER">🏭 SUPPLIER (Subcontractor Coordinator)</option>
-                            <option value="ERP_TEAM">💻 ERP_TEAM (Core Audit Administrator)</option>
-                            <option value="DEVELOPER">💻 DEVELOPER (Core System Engineer)</option>
-                            <option value="GM">🏢 GM (General Manager - Report View)</option>
                         </select>
                     </div>
 
@@ -113,7 +109,7 @@
                     </div>
 
                     <div class="pt-2">
-                        <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10 active:scale-[0.99] cursor-pointer">
+                        <button type="submit" <%= canCreateUser ? '' : 'disabled' %> class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10 active:scale-[0.99] cursor-pointer disabled:opacity-40">
                             Provision User Account
                         </button>
                     </div>
@@ -163,7 +159,13 @@
     </div>
     <script>
         const token = localStorage.getItem('token');
+        const pagePermissions = document.body.dataset;
+        const currentUserRole = pagePermissions.userRole;
+        const currentScopeType = pagePermissions.scopeType;
+        const canCreateUsers = pagePermissions.canCreateUser === 'true';
+        const canEditUsers = pagePermissions.canEditUser === 'true';
         let masterUsersDataset = [];
+        let roleScopes = {};
         let currentStatusFilter = 'ALL';
         
         // Active memory identifier tracking editing user state
@@ -172,7 +174,9 @@
         if (!token) { window.location.href = "/user/login-page"; }
 
         function handleRoleContextShifting() {
-            const role = document.getElementById('role').value;
+            const roleSelector = document.getElementById('role');
+            const role = roleSelector.value;
+            const scope = roleSelector.selectedOptions[0] ? roleSelector.selectedOptions[0].dataset.scope : '';
             const siteWrapper = document.getElementById('site_allocation_wrapper');
             const subWrapper = document.getElementById('supplier_allocation_wrapper');
             const siteInput = document.getElementById('site_id');
@@ -181,11 +185,11 @@
             siteInput.required = false;
             subInput.required = false;
 
-            if (role === 'SUPPLIER') {
+            if (scope === 'supplier') {
                 siteWrapper.style.display = 'none';
                 subWrapper.style.display = 'block';
                 subInput.required = true;
-            } else if (['SITE_HSE', 'SITE_MEDIC', 'SITE_MANAGER'].includes(role)) {
+            } else if (scope === 'site') {
                 siteWrapper.style.display = 'block';
                 subWrapper.style.display = 'none';
                 siteInput.required = true;
@@ -193,6 +197,23 @@
                 siteWrapper.style.display = 'none';
                 subWrapper.style.display = 'none';
             }
+        }
+
+        async function fetchRoleOptions() {
+            const selector = document.getElementById('role');
+            const res = await fetch('/user/role-options', { method: 'GET', headers: { 'Authorization': `Bearer ${token}` } });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.message || 'Unable to load role options.');
+            selector.innerHTML = '<option value="" disabled selected>Select Authorization Role...</option>';
+            roleScopes = {};
+            (data.roles || []).forEach(role => {
+                roleScopes[role.name] = role.scopeType;
+                const option = document.createElement('option');
+                option.value = role.name;
+                option.dataset.scope = role.scopeType;
+                option.textContent = `${role.label} (${role.name})`;
+                selector.appendChild(option);
+            });
         }
 
         async function fetchSitesDropdownCatalog() {
@@ -293,7 +314,7 @@
                 tr.className = "hover:bg-slate-900/30 border-b border-slate-800/40 text-xs transition items-center";
 
                 let allocationText = `<span class="text-slate-500 italic font-medium">Global Corporate Scope</span>`;
-                if (user.role === 'SUPPLIER' && user.supplier_id) {
+                if (roleScopes[user.role] === 'supplier' && user.supplier_id) {
                     allocationText = `🏭 <span class="font-bold text-slate-300 capitalize">${user.supplier_id.supplier_name || 'Direct Subcon'}</span>`;
                 } else if (user.site_id) {
                     allocationText = `📍 <span class="font-bold text-slate-300 capitalize">${user.site_id.site_name || 'Base Site'}</span> <span class="text-slate-500">(${user.site_id.location || ''})</span>`;
@@ -303,10 +324,15 @@
                 const safeSupplierId = user.supplier_id ? (user.supplier_id._id || user.supplier_id) : '';
 
                 // Injected Edit trigger button node safely escaping quotes
-                const editBtnMarkup = `<button type="button" onclick="triggerProfileEditMode('${user._id}', '${user.name.replace(/'/g, "\\'")}', '${user.email}', '${user.role}', '${safeSiteId}', '${safeSupplierId}', '${user.cell_number}')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-lg font-black uppercase tracking-wider text-[10px] transition shadow-sm active:scale-95 mr-2 cursor-pointer">Edit</button>`;
+                const canEditThisUser = canEditUsers && (currentUserRole === 'DEVELOPER' || user.role !== 'DEVELOPER');
+                const editBtnMarkup = canEditThisUser
+                    ? `<button type="button" onclick="triggerProfileEditMode('${user._id}', '${user.name.replace(/'/g, "\\'")}', '${user.email}', '${user.role}', '${safeSiteId}', '${safeSupplierId}', '${user.cell_number}')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-lg font-black uppercase tracking-wider text-[10px] transition shadow-sm active:scale-95 mr-2 cursor-pointer">Edit</button>`
+                    : '';
 
                 let toggleBtnMarkup = '';
-                if (user.status === 'Active') {
+                if (!canEditThisUser) {
+                    toggleBtnMarkup = '<span class="text-[10px] font-semibold text-slate-500">View only</span>';
+                } else if (user.status === 'Active') {
                     toggleBtnMarkup = editBtnMarkup + `<button type="button" onclick="toggleAccountOperationalState('${user._id}')" class="bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-600 hover:text-white px-3 py-1.5 rounded-lg font-black uppercase tracking-wider text-[10px] transition border-none shadow-sm active:scale-95 cursor-pointer">Suspend</button>`;
                 } else {
                     toggleBtnMarkup = editBtnMarkup + `<button type="button" onclick="toggleAccountOperationalState('${user._id}')" class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-600 hover:text-white px-3 py-1.5 rounded-lg font-black uppercase tracking-wider text-[10px] transition border-none shadow-sm active:scale-95 cursor-pointer">Activate</button>`;
@@ -338,6 +364,7 @@
         }
         function triggerProfileEditMode(id, name, email, role, siteId, supplierId, cellNumber) {
             activeProfileMutationUserId = id;
+            document.getElementById('userProvisionSection').classList.remove('hidden');
 
             // Direct ID bindings targeting form label cards smoothly to eliminate select crashes
             const formHeading = document.getElementById('formCardTitle');
@@ -367,6 +394,7 @@
 
             const actionSubmitBtn = document.querySelector('#userProvisionForm button[type="submit"]');
             if (actionSubmitBtn) {
+                actionSubmitBtn.disabled = false;
                 actionSubmitBtn.innerText = "SAVE PROFILE MODIFICATIONS";
                 actionSubmitBtn.className = "w-full bg-amber-600 hover:bg-amber-500 text-white font-black py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10 active:scale-[0.99] cursor-pointer mt-2";
             }
@@ -385,6 +413,7 @@
         function resetIdentityFormToDefault() {
             activeProfileMutationUserId = null;
             document.getElementById('userProvisionForm').reset();
+            if (!canCreateUsers) document.getElementById('userProvisionSection').classList.add('hidden');
 
             const passwordField = document.getElementById('password');
             if (passwordField) {
@@ -399,6 +428,7 @@
 
             const actionSubmitBtn = document.querySelector('#userProvisionForm button[type="submit"]');
             if (actionSubmitBtn) {
+                actionSubmitBtn.disabled = !canCreateUsers;
                 actionSubmitBtn.innerText = "Provision User Account";
                 actionSubmitBtn.className = "w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10 active:scale-[0.99] cursor-pointer mt-2";
             }
@@ -410,6 +440,10 @@
         }
         document.getElementById('userProvisionForm').addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (activeProfileMutationUserId ? !canEditUsers : !canCreateUsers) {
+                showAlert('You do not have permission for this user action.', 'error');
+                return;
+            }
             
             const payload = {
                 name: document.getElementById('name').value,
@@ -473,11 +507,15 @@
         }
 
         async function initializeManagementConsole() {
-            await Promise.all([fetchSitesDropdownCatalog(), fetchSuppliersDropdownCatalog()]);
+            const dropdownLoads = [fetchRoleOptions()];
+            if (currentScopeType !== 'supplier') dropdownLoads.push(fetchSitesDropdownCatalog());
+            if (currentScopeType !== 'site') dropdownLoads.push(fetchSuppliersDropdownCatalog());
+            await Promise.all(dropdownLoads);
+            handleRoleContextShifting();
             loadMasterUsersDirectory();
         }
 
-        initializeManagementConsole();
+        initializeManagementConsole().catch(err => showAlert(err.message || "Unable to initialize user management.", "error"));
     </script>
 </body>
 </html>

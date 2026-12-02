@@ -13,7 +13,12 @@ const {
     submitBulkWorkers
 } = require("../controllers/mobilization_controller");
 const { authMiddleware } = require("../middleware/auth");
-const { authorizeRoles } = require("../middleware/role_access");
+const {
+    authorizeAnyPagePermission,
+    authorizePagePermission,
+    authorizeRoles
+} = require("../middleware/role_access");
+const { BUILT_IN_ROLES } = require("../config/page_permissions");
 const { 
     uploadMobilizationFiles, 
     uploadBulkExcel, 
@@ -42,36 +47,45 @@ Mobilizationroute.get("/bulk-upload", authMiddleware, authorizeRoles('SUPPLIER',
     res.render("supplier_bulk_upload", { role: req.user.role });
 });
 
-Mobilizationroute.get("/request-details/:id", authMiddleware, async (req, res) => {
+Mobilizationroute.get("/request-details/:id", authMiddleware, authorizePagePermission("mobilization", "view", BUILT_IN_ROLES), async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).render("not_available", { message: "Invalid request ID.", redirectUrl: "/user/dashboard-view" });
 
     const MobilizationRequest = require("../models/mobilization_request");
-    const request = await MobilizationRequest.findById(req.params.id).select("sub_company_id");
+    const request = await MobilizationRequest.findById(req.params.id).select("sub_company_id target_site_id");
     if (!request) return res.status(404).render("not_available", { message: "Mobilization request not found.", redirectUrl: "/user/dashboard-view" });
 
-    const unrestricted = ["HO", "ERP_TEAM", "DEVELOPER"].includes(req.user.role);
+    const unrestricted = req.user.scopeType === "global";
     const supplierId = req.user.supplier_id || req.user.supplierId;
-    if (!unrestricted && (!supplierId || !request.sub_company_id || request.sub_company_id.toString() !== supplierId.toString())) {
-        return res.status(403).render("not_available", { message: "This mobilization request is outside your supplier ownership.", redirectUrl: "/mobilization/portal" });
+    const siteId = req.user.site_id || req.user.siteId;
+    const supplierMatch = req.user.scopeType === "supplier" && supplierId
+        && request.sub_company_id && request.sub_company_id.toString() === supplierId.toString();
+    const siteMatch = req.user.scopeType === "site" && siteId
+        && request.target_site_id && request.target_site_id.toString() === siteId.toString();
+    if (!unrestricted && !supplierMatch && !siteMatch) {
+        return res.status(403).render("not_available", { message: "This mobilization request is outside your assigned scope.", redirectUrl: "/mobilization/portal" });
     }
 
     res.render("request_details", { requestId: req.params.id, role: req.user.role, user: req.user });
 });
 
 // 2. PROTECTED DATA API TRANSACTION PIPELINE ROUTING
-Mobilizationroute.get("/my-submissions", authMiddleware, getSupplierOwnMobilizations);
+Mobilizationroute.get("/my-submissions", authMiddleware, authorizePagePermission("mobilization", "view", BUILT_IN_ROLES), getSupplierOwnMobilizations);
 Mobilizationroute.put("/drop-request/:id", authMiddleware, authorizeRoles('SUPPLIER', 'HO', 'ERP_TEAM', 'DEVELOPER'), dropMobilizationRequest); // Supplier / HO / Developer 'Drop / Withdraw' Route hook
-Mobilizationroute.put("/resubmit/:id", authMiddleware, resubmitMobilizationDocuments); // Dynamic document re-submission route
+Mobilizationroute.put("/resubmit/:id", authMiddleware, authorizePagePermission("mobilization", "edit", BUILT_IN_ROLES), resubmitMobilizationDocuments); // Dynamic document re-submission route
 // 🌟 UPDATED: Added uploadMobilizationFiles directly into your POST route pipeline!
-Mobilizationroute.post("/submit-worker", authMiddleware, uploadRateLimiter, uploadMobilizationFiles, validatePdfMagicBytes, createMobilizationRequest);
-Mobilizationroute.get("/request-context/:id", authMiddleware, getRequestDetailedContext);
-Mobilizationroute.post("/resubmit-file/:id", authMiddleware, uploadRateLimiter, uploadMobilizationFiles, validatePdfMagicBytes, resubmitWorkerDocumentCorrection);
-Mobilizationroute.get("/download-template", authMiddleware, downloadMobilizationTemplate); // Route to download the mobilization template
+Mobilizationroute.post("/submit-worker", authMiddleware, authorizePagePermission("mobilization", "create", BUILT_IN_ROLES), uploadRateLimiter, uploadMobilizationFiles, validatePdfMagicBytes, createMobilizationRequest);
+Mobilizationroute.get("/request-context/:id", authMiddleware, authorizePagePermission("mobilization", "view", BUILT_IN_ROLES), getRequestDetailedContext);
+Mobilizationroute.post("/resubmit-file/:id", authMiddleware, authorizePagePermission("mobilization", "edit", BUILT_IN_ROLES), uploadRateLimiter, uploadMobilizationFiles, validatePdfMagicBytes, resubmitWorkerDocumentCorrection);
+Mobilizationroute.get("/download-template", authMiddleware, authorizePagePermission("mobilization", "view", BUILT_IN_ROLES), downloadMobilizationTemplate); // Route to download the mobilization template
 Mobilizationroute.get("/template-excel", authMiddleware, authorizeRoles('SUPPLIER', 'DEVELOPER', 'HO', 'ERP_TEAM'), downloadMobilizationTemplate);
 Mobilizationroute.post("/bulk-parse-excel", authMiddleware, authorizeRoles('SUPPLIER', 'DEVELOPER'), uploadRateLimiter, uploadBulkExcel, validateExcelMagicBytes, parseBulkExcelRows);
 Mobilizationroute.post("/bulk-submit", authMiddleware, authorizeRoles('SUPPLIER', 'DEVELOPER'), uploadRateLimiter, uploadBulkWorkerFiles, validatePdfMagicBytes, submitBulkWorkers); // Route to submit bulk workers
 
-Mobilizationroute.get("/file/:id", authMiddleware, async (req, res) => {
+Mobilizationroute.get("/file/:id", authMiddleware, authorizeAnyPagePermission(
+    ["mobilization", "medical-review", "hse-review", "head-office-queue"],
+    "view",
+    BUILT_IN_ROLES
+), async (req, res) => {
     try {
         const fileIdString = req.params.id;
 
@@ -94,13 +108,18 @@ Mobilizationroute.get("/file/:id", authMiddleware, async (req, res) => {
                 { hse_file_url: `/mobilization/file/${fileIdString}` },
                 { wqt_file_url: `/mobilization/file/${fileIdString}` }
             ]
-        }).select("sub_company_id");
+        }).select("sub_company_id target_site_id");
 
         if (!matchingRequest) return res.status(404).json({ message: "Requested document profile attachment not found." });
 
-        const unrestricted = ["SITE_MEDIC", "SITE_HSE", "HO", "ERP_TEAM", "DEVELOPER", "SITE_MANAGER"].includes(req.user.role);
+        const unrestricted = req.user.scopeType === "global";
         const supplierId = req.user.supplier_id || req.user.supplierId;
-        if (!unrestricted && (!supplierId || !matchingRequest.sub_company_id || matchingRequest.sub_company_id.toString() !== supplierId.toString())) {
+        const siteId = req.user.site_id || req.user.siteId;
+        const supplierMatch = req.user.scopeType === "supplier" && supplierId
+            && matchingRequest.sub_company_id && matchingRequest.sub_company_id.toString() === supplierId.toString();
+        const siteMatch = req.user.scopeType === "site" && siteId
+            && matchingRequest.target_site_id && matchingRequest.target_site_id.toString() === siteId.toString();
+        if (!unrestricted && !supplierMatch && !siteMatch) {
             return res.status(403).json({ message: "Document access is outside your supplier ownership." });
         }
 

@@ -8,22 +8,20 @@
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
     <!-- 1. Local Fallback Static Stylesheet Link -->
     <link rel="stylesheet" href="/css/style.css">
-    <script src="/js/auth_guard.js"></script>
+    <script src="/js/auth_guard.js?v=4"></script>
     <!-- 2. CORRECTED Tailwind CSS Runtime Engine Script CDN -->
-    <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script><script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'system-ui', 'sans-serif'],
-                    }
-                }
-            }
-        }
-    </script>
+    <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css?v=5"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script>
 </head>
-<body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased">
+<%
+    const supplierActions = (pagePermissions && pagePermissions['supplier-management']) || [];
+    const canCreateSupplier = supplierActions.includes('create');
+    const canEditSupplier = supplierActions.includes('edit');
+    const canDeleteSupplier = supplierActions.includes('delete');
+%>
+<body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased"
+    data-can-create-supplier="<%= canCreateSupplier %>"
+    data-can-edit-supplier="<%= canEditSupplier %>"
+    data-can-delete-supplier="<%= canDeleteSupplier %>">
     <!-- Place this absolute block at the absolute top of your <body> tag wrapper in all 3 files -->
 <div id="statusBox" class="hidden fixed top-6 left-1/2 -translate-x-1/2 z-50 p-4 rounded-xl text-xs font-black uppercase tracking-widest text-center shadow-2xl border transition-all duration-300 transform scale-95 opacity-0 duration-300" style="min-width: 22rem; pointer-events: none;"></div>
 
@@ -58,10 +56,11 @@
         </header>
 
         <!-- Main Content Area: Aligns Form and Table Side-by-Side underneath header -->
-        <main class="max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 bg-slate-900">
+        <main class="max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 <%= canCreateSupplier || canEditSupplier ? 'lg:grid-cols-3' : '' %> gap-6 flex-1 bg-slate-900">
             
             
             <!-- LEFT PANEL: Dynamic Subcontractor Input Form Card (1 Column Grid Span) -->
+            <% if (canCreateSupplier || canEditSupplier) { %>
             <div class="lg:col-span-1">
                 <section class="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-2xl space-y-4">
                     <div class="mb-5">
@@ -110,7 +109,7 @@
                         </div>
 
                         <div class="flex flex-col gap-2 pt-2">
-                            <button type="submit" id="submitBtn" 
+                            <button type="submit" id="submitBtn" <%= canCreateSupplier ? '' : 'disabled' %>
                                 class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10 active:scale-[0.99]">
                                 Save Supplier
                             </button>
@@ -122,8 +121,9 @@
                     </form>
                 </section>
             </div>
+            <% } %>
             <!-- RIGHT PANEL: Live Subcontractor Directory Table & Search Field Area (2 Columns Grid Span) -->
-            <div class="lg:col-span-2 space-y-4">
+            <div class="<%= canCreateSupplier || canEditSupplier ? 'lg:col-span-2' : '' %> space-y-4">
                 <section class="space-y-4 flex flex-col bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl w-full">
                      
                      <!-- Live Active Filter Search Bar Layout Wrapper -->
@@ -181,6 +181,10 @@
     </div> <!-- Closes global flex wrapper layout -->
     <script>
         const token = localStorage.getItem('token');
+        const pagePermissions = document.body.dataset;
+        const canCreateSuppliers = pagePermissions.canCreateSupplier === 'true';
+        const canEditSuppliers = pagePermissions.canEditSupplier === 'true';
+        const canDeleteSuppliers = pagePermissions.canDeleteSupplier === 'true';
         let allSuppliers = [];
         let currentStatusFilter = 'Active';
 
@@ -268,17 +272,19 @@
                     </td>
                     <td class="px-6 py-4 text-right">
                         <div class="flex justify-end gap-2">
-                            <button onclick="populateEdit('${sup._id}')" class="bg-blue-600/10 text-blue-400 border border-blue-500/10 px-3 py-1.5 text-[11px] font-bold rounded-lg shadow-sm hover:bg-blue-600 hover:text-white transition">Edit</button>
-                            <button onclick="deactivateSupplier('${sup._id}')" class="${actionButtonColorClass} px-3 py-1.5 text-[11px] font-bold rounded-lg shadow-sm transition">
+                            ${canEditSuppliers ? `<button onclick="populateEdit('${sup._id}')" class="bg-blue-600/10 text-blue-400 border border-blue-500/10 px-3 py-1.5 text-[11px] font-bold rounded-lg shadow-sm hover:bg-blue-600 hover:text-white transition">Edit</button>` : ''}
+                            ${canDeleteSuppliers ? `<button onclick="deactivateSupplier('${sup._id}')" class="${actionButtonColorClass} px-3 py-1.5 text-[11px] font-bold rounded-lg shadow-sm transition">
                                 ${actionButtonText}
-                            </button>
+                            </button>` : ''}
+                            ${!canEditSuppliers && !canDeleteSuppliers ? '<span class="text-[10px] font-semibold text-slate-500">Read only</span>' : ''}
                         </div>
                     </td>`;
                 tbody.appendChild(tr);
             });
         }
 
-        document.getElementById('supplierForm').addEventListener('submit', async (e) => {
+        const supplierForm = document.getElementById('supplierForm');
+        if (supplierForm) supplierForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const id = document.getElementById('supplierId').value;
             const payload = {
@@ -289,6 +295,10 @@
                 status: document.getElementById('status').value
             };
             const isEdit = id.length > 0;
+            if (isEdit ? !canEditSuppliers : !canCreateSuppliers) {
+                showAlert('You do not have permission for this supplier action.', 'error');
+                return;
+            }
             try {
                 const res = await fetch(isEdit ? `/supplier/update/${id}` : '/supplier/create', {
                     method: isEdit ? 'PUT' : 'POST',
@@ -302,6 +312,7 @@
         });
 
         function populateEdit(id) {
+            if (!canEditSuppliers) return;
             const sup = allSuppliers.find(s => s._id === id);
             if (!sup) return;
             document.getElementById('supplierId').value = sup._id;
@@ -314,11 +325,13 @@
             
             document.getElementById('formTitle').innerText = "✏️ Modify Corporate Profile";
             document.getElementById('submitBtn').innerText = "Update Profile";
+            document.getElementById('submitBtn').disabled = false;
             document.getElementById('submitBtn').className = "flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition";
             document.getElementById('cancelEditBtn').classList.remove('hidden');
         }
 
         async function deactivateSupplier(id) {
+            if (!canDeleteSuppliers) return;
             const confirmed = await openProfessionalConfirm("Are you sure you want to alter this contractor operational profile status indicator?", "Change Supplier Status");
             if (!confirmed) return;
             try {
@@ -333,15 +346,18 @@
         document.getElementById('searchInput').addEventListener('input', applyGlobalFilters);
 
         function resetForm() {
+            if (!supplierForm) return;
             document.getElementById('supplierForm').reset();
             document.getElementById('supplierId').value = "";
             document.getElementById('crNumber').disabled = false;
             document.getElementById('formTitle').innerText = "🤝 Register Subcontractor";
             document.getElementById('submitBtn').innerText = "Save Supplier";
+            document.getElementById('submitBtn').disabled = !canCreateSuppliers;
             document.getElementById('submitBtn').className = "flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10";
             document.getElementById('cancelEditBtn').classList.add('hidden');
         }
-        document.getElementById('cancelEditBtn').addEventListener('click', resetForm);
+        const cancelEditButton = document.getElementById('cancelEditBtn');
+        if (cancelEditButton) cancelEditButton.addEventListener('click', resetForm);
 
         // UNIVERSAL OVERLAY TOAST POPUP DISPATCH PIPELINE
 function showAlert(msg, type) {

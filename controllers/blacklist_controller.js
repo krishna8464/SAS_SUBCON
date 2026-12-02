@@ -4,6 +4,9 @@ const MobilizationRequest = require("../models/mobilization_request");
 // 1. ADD WORKER TO CORPORATE DEPLOYMENT BLACKLIST
 const pushToBlacklist = async (req, res) => {
     try {
+        if (req.user.scopeType !== "global") {
+            return res.status(403).json({ message: "Only users with global data scope can manage the workforce blacklist." });
+        }
         const { civil_id, reason_for_blacklisting } = req.body;
 
         if (!civil_id || !reason_for_blacklisting) {

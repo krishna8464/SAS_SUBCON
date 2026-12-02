@@ -3,6 +3,26 @@ const SubcontractorEmployee = require("../models/subcontractor_employee");
 const mongoose = require("mongoose");
 const { purgeWorkforceBinaryFiles, scheduleDocumentRetentionPurge } = require("../utils/document_purger"); // 🌟 Import your purger utility
 const { broadcastGateEvent } = require("../utils/socket_service");
+const { getReviewTargetSiteIds, isReviewerAssignedToRequest } = require("../utils/review_routing");
+
+function hasScopedPageAction(user, pageKey, action) {
+    return Boolean(user && user.pagePermissions && user.pagePermissions[pageKey]
+        && user.pagePermissions[pageKey].includes(action));
+}
+
+function isGlobalScope(user) {
+    return Boolean(user && user.scopeType === "global");
+}
+
+function requestMatchesUserScope(user, request) {
+    if (isGlobalScope(user)) return true;
+    if (!user || !request) return false;
+    const targetSiteId = request.target_site_id && (request.target_site_id._id || request.target_site_id);
+    const requestSupplierId = request.sub_company_id && (request.sub_company_id._id || request.sub_company_id);
+    if (user.scopeType === "site" && user.site_id) return String(targetSiteId) === String(user.site_id);
+    const supplierId = user.supplier_id || user.supplierId;
+    return user.scopeType === "supplier" && supplierId && String(requestSupplierId) === String(supplierId);
+}
 
 const buildApprovalEmailBody = (request, supplierEmail) => {
     const date = new Date().toLocaleString("en-GB", {
@@ -62,9 +82,21 @@ const evaluateSiteComplianceDocs = async (req, res) => {
         if (req.user.role === "SITE_MEDIC" && department !== "Medic") {
             return res.status(403).json({ message: "Access denied! Site Medics can only evaluate the Medical gate." });
         }
+        if (req.user.isCustomRole) {
+            const pageKey = department === "Medic" ? "medical-review" : "hse-review";
+            if (!hasScopedPageAction(req.user, pageKey, "edit")) {
+                return res.status(403).json({ message: "Your role does not have permission for this review department." });
+            }
+        }
 
         const request = await MobilizationRequest.findById(requestId).populate("designation_id", "title");
         if (!request) return res.status(404).json({ message: "Mobilization request record not found." });
+        if (req.user.scopeType === "site") {
+            const reviewDepartment = department === "Medic" ? "Medic" : department === "HSE" || department === "WQT_Team" ? "HSE" : null;
+            if (!reviewDepartment || !await isReviewerAssignedToRequest(reviewDepartment, req.user.site_id || req.user.siteId, request.target_site_id)) {
+                return res.status(403).json({ message: "This request is not routed to your assigned review site." });
+            }
+        }
         if (request.status !== "Under Review") return res.status(400).json({ message: "This application file has already moved past the initial site review phase." });
 
         let logNotes = `${department} Evaluation logged: [${action}]. Comments: ${comment || 'None'}`;
@@ -145,6 +177,9 @@ const processHeadOfficeApproval = async (req, res) => {
             .populate("target_site_id", "site_name location site_code")
             .populate("sub_company_id", "supplier_name registration_number contact_email");
         if (!request) return res.status(404).json({ message: "Mobilization application record not found." });
+        if (!requestMatchesUserScope(req.user, request)) {
+            return res.status(403).json({ message: "This request is outside your assigned scope." });
+        }
         if (request.status !== "Pending HO Approval") return res.status(400).json({ message: "This application is not pending Head Office authorization tracks." });
 
         // Handle structural drop cascade from HO level execution buttons
@@ -265,6 +300,9 @@ const allocateSiteAccommodation = async (req, res) => {
 
         const request = await MobilizationRequest.findById(requestId);
         if (!request) return res.status(404).json({ message: "Mobilization request records not found." });
+        if (!requestMatchesUserScope(req.user, request)) {
+            return res.status(403).json({ message: "This request is outside your assigned scope." });
+        }
 
         // Capture target file URL anchors prior to making state changes
         const temporaryFormFiles = [request.medical_file_url, request.hse_file_url, request.wqt_file_url];
@@ -293,7 +331,6 @@ const allocateSiteAccommodation = async (req, res) => {
 
 const getPendingMedicRequests = async (req, res) => {
     try {
-        const reviewerRole = req.user.role;
         const siteContextId = req.user.site_id || req.user.siteId;
 
         const queryFilter = {
@@ -301,9 +338,9 @@ const getPendingMedicRequests = async (req, res) => {
             medical_status: { $in: ["Pending", "Approved", "Resubmit"] }
         };
 
-        if (reviewerRole !== "HO" && reviewerRole !== "DEVELOPER" && reviewerRole !== "ERP_TEAM" && reviewerRole !== "SUPPLIER") {
+        if (!isGlobalScope(req.user)) {
             if (!siteContextId) return res.status(400).json({ message: "Access Denied! Missing Site ID allocation link." });
-            queryFilter.target_site_id = new mongoose.Types.ObjectId(siteContextId);
+            queryFilter.target_site_id = { $in: await getReviewTargetSiteIds("Medic", siteContextId) };
         }
 
         const pendingQueue = await MobilizationRequest.find(queryFilter)
@@ -320,7 +357,6 @@ const getPendingMedicRequests = async (req, res) => {
 
 const getPendingHseRequests = async (req, res) => {
     try {
-        const reviewerRole = req.user.role;
         const siteContextId = req.user.site_id || req.user.siteId;
 
         const queryFilter = {
@@ -328,9 +364,9 @@ const getPendingHseRequests = async (req, res) => {
             hse_status: { $in: ["Pending", "Approved", "Resubmit"] }
         };
 
-        if (reviewerRole !== "HO" && reviewerRole !== "DEVELOPER" && reviewerRole !== "ERP_TEAM" && reviewerRole !== "SUPPLIER") {
+        if (!isGlobalScope(req.user)) {
             if (!siteContextId) return res.status(400).json({ message: "Access Denied! Missing Site ID allocation link." });
-            queryFilter.target_site_id = new mongoose.Types.ObjectId(siteContextId);
+            queryFilter.target_site_id = { $in: await getReviewTargetSiteIds("HSE", siteContextId) };
         }
 
         const pendingQueue = await MobilizationRequest.find(queryFilter)
@@ -347,7 +383,16 @@ const getPendingHseRequests = async (req, res) => {
 
 const getHeadOfficeQueue = async (req, res) => {
     try {
-        const queue = await MobilizationRequest.find({})
+        let filter = {};
+        if (req.user.scopeType === "site") {
+            if (!req.user.site_id) return res.status(403).json({ message: "Assigned site context is missing." });
+            filter.target_site_id = req.user.site_id;
+        } else if (req.user.scopeType === "supplier") {
+            const supplierId = req.user.supplier_id || req.user.supplierId;
+            if (!supplierId) return res.status(403).json({ message: "Assigned supplier context is missing." });
+            filter.sub_company_id = supplierId;
+        }
+        const queue = await MobilizationRequest.find(filter)
             .populate("designation_id", "title risk_level")
             .populate("target_site_id", "site_name location site_code")
             .populate("sub_company_id", "supplier_name registration_number contact_email")
@@ -379,6 +424,13 @@ const evaluateMedicRequest = async (req, res) => {
         const targetRequest = await MobilizationRequest.findById(requestId);
         if (!targetRequest) {
             return res.status(404).json({ message: "Workforce mobilization tracking packet not found in system databases." });
+        }
+        if (req.user.scopeType === "site" && !await isReviewerAssignedToRequest(
+            "Medic",
+            req.user.site_id || req.user.siteId,
+            targetRequest.target_site_id
+        )) {
+            return res.status(403).json({ message: "This request is not routed to your assigned Medic review site." });
         }
 
         // Prevent structural modifications if it already reached a finalized terminal state
@@ -463,6 +515,12 @@ const batchApproveRequests = async (req, res) => {
         if (req.user.role === "SITE_MEDIC" && department !== "Medic") {
             return res.status(403).json({ message: "Access denied! Site Medics can only batch-approve Medical gate." });
         }
+        if (req.user.isCustomRole) {
+            const pageKey = department === "Medic" ? "medical-review" : "hse-review";
+            if (!hasScopedPageAction(req.user, pageKey, "edit")) {
+                return res.status(403).json({ message: "Your role does not have permission for this review department." });
+            }
+        }
 
         const validIds = requestIds.filter(id => mongoose.Types.ObjectId.isValid(id));
         if (!validIds.length) {
@@ -476,6 +534,17 @@ const batchApproveRequests = async (req, res) => {
 
         if (!requests.length) {
             return res.status(404).json({ message: "No pending requests found matching the provided IDs." });
+        }
+        if (req.user.scopeType === "site") {
+            const reviewDepartment = department === "Medic" ? "Medic" : "HSE";
+            const assignedRequests = await Promise.all(requests.map(request => isReviewerAssignedToRequest(
+                reviewDepartment,
+                req.user.site_id || req.user.siteId,
+                request.target_site_id
+            )));
+            if (assignedRequests.some(isAssigned => !isAssigned)) {
+                return res.status(403).json({ message: "One or more requests are not routed to your assigned review site." });
+            }
         }
 
         const approvedRequests = [];
@@ -538,11 +607,18 @@ const generateSubconId = async (req, res) => {
 
         if (targetId && mongoose.Types.ObjectId.isValid(targetId)) {
             requestDoc = await MobilizationRequest.findById(targetId).populate("target_site_id", "site_name site_code");
+            if (requestDoc && !requestMatchesUserScope(req.user, requestDoc)) {
+                return res.status(403).json({ message: "This request is outside your assigned scope." });
+            }
             if (requestDoc && requestDoc.target_site_id && requestDoc.target_site_id.site_code) {
                 siteCode = requestDoc.target_site_id.site_code;
             }
         } else if (targetId && typeof targetId === "string" && targetId.trim().length > 0 && !siteCode) {
             siteCode = targetId.trim();
+        }
+
+        if (!isGlobalScope(req.user) && !requestDoc) {
+            return res.status(403).json({ message: "A request within your assigned scope is required." });
         }
 
         // Clean and sanitize site code
@@ -613,6 +689,9 @@ const checkCivilIdActiveDeployment = async (req, res) => {
         if (idParam && mongoose.Types.ObjectId.isValid(idParam)) {
             const reqDoc = await MobilizationRequest.findById(idParam).populate("target_site_id", "site_name site_code location");
             if (reqDoc) {
+                if (!requestMatchesUserScope(req.user, reqDoc)) {
+                    return res.status(403).json({ message: "This request is outside your assigned scope." });
+                }
                 civilId = reqDoc.civil_id;
                 if (reqDoc.target_site_id) {
                     targetSiteId = reqDoc.target_site_id._id ? reqDoc.target_site_id._id.toString() : null;
@@ -628,10 +707,13 @@ const checkCivilIdActiveDeployment = async (req, res) => {
             return res.status(400).json({ message: "Civil ID or valid request ID reference is required." });
         }
 
-        const activeEmployees = await SubcontractorEmployee.find({
+        const employeeFilter = {
             civil_id: civilId.trim(),
             employment_status: "Active"
-        })
+        };
+        if (req.user.scopeType === "site") employeeFilter.current_site_id = req.user.site_id;
+        if (req.user.scopeType === "supplier") employeeFilter.supplier_id = req.user.supplier_id || req.user.supplierId;
+        const activeEmployees = await SubcontractorEmployee.find(employeeFilter)
         .populate("current_site_id", "site_name site_code location")
         .populate("supplier_id", "supplier_name");
 

@@ -62,6 +62,9 @@ This guide reflects the application code currently in the project workspace.
 - Shared application pages may display the same emblem automatically in their header area.
 - The shared branding script excludes `/` and `/user/login-page` so the login logo is not duplicated.
 - Browser caches may retain an old logo. Perform a hard refresh or clear cached images after deployment.
+- The default UI preference is the Stitch-derived light industrial palette: blue `#0142CD`, petroleum teal `#005C55`, success `#006C4E`, warning `#904D00`, and error `#BE0037`; users can switch themes.
+- Shared theme tokens and responsive page styles live in `public/css/theme.css`; Tailwind utility styles are compiled locally. Run `npm run build:css` after changing classes in EJS templates or browser JavaScript.
+- Do not paste Stitch exports in as standalone pages: keep EJS rendering, existing Express routes, role checks, form handlers, PDF upload limits, and database-backed values. Do not add the Tailwind runtime CDN or hardcoded sample records to production views.
 
 ### Logo deployment
 
@@ -72,7 +75,7 @@ Use the SVG asset for normal viewing and favicon use. It scales cleanly without 
 ## 2. System Architecture
 
 ### Runtime stack
-- Node.js 18 or newer.
+- Node.js 22.13.0 or newer (required by the local PDF.js parser).
 - Express 5 HTTP server.
 - EJS server-rendered pages.
 - MongoDB with Mongoose.
@@ -80,7 +83,7 @@ Use the SVG asset for normal viewing and favicon use. It scales cleanly without 
 - JWT session authentication with database-backed active token records.
 - bcrypt password hashing.
 - Multer file upload middleware.
-- Tailwind CDN and local CSS/JavaScript assets.
+- Build-time Tailwind CSS in `/css/tailwind.css` and local CSS/JavaScript assets.
 
 ### Application entry
 The process starts through `node index.js` or `npm start`.
@@ -129,6 +132,8 @@ The role entry dashboard.
 - SITE_MANAGER -> site management page.
 - HO/ERP_TEAM/DEVELOPER -> operations dashboard.
 - GM -> read-only administrative report and filtered exports.
+- HO/ERP_TEAM/DEVELOPER can configure Medic/HSE review-site routing without changing the worker's requested work site.
+- User, supplier, designation, and site master-data administration is Developer-only. SITE_MANAGER retains read-only site information and its roster/dehire workflow.
 
 ### `/mobilization/portal`
 Supplier mobilization portal.
@@ -142,24 +147,41 @@ The page collects worker identity, trade, site, accommodation, sponsor, urgency,
 Shows the complete worker record, gate statuses/comments, uploaded documents, assigned Subcon ID, and chronological submission/approval history.
 
 ### `/user/medic-dashboard`
-Used by Medical and HSE personnel. The page presents assigned site review queues and can approve or request resubmission.
+Used by Medical and HSE personnel. The page presents queues routed to the reviewer's assigned site and can approve or request resubmission.
+
+### `/admin-review/review-routing`
+HO, ERP_TEAM, and DEVELOPER configure the Medic and HSE review site for each active application site. Existing sites without an explicit route continue to use their own site for both review teams. Routing changes affect subsequent queue reads and review authorization; they never change `target_site_id`.
 
 ### `/site/manage-sites`
-Creates and maintains project or camp sites. Relevant roles can view this page: HO, ERP_TEAM, DEVELOPER, and SITE_MANAGER.
+DEVELOPER creates and maintains project or camp sites. SITE_MANAGER can view site information and use the worker roster/dehire desk, but cannot edit master site data.
 
 ### `/supplier/manage-suppliers`
-Maintains supplier companies and corporate details. Restricted to HO, ERP_TEAM, and DEVELOPER.
+Maintains supplier companies and corporate details. DEVELOPER has the default management grant; other roles require an explicit page permission.
 
 ### `/designation/manage-designations`
-Maintains worker classifications such as Welder, Scaffolder, or Pipefitter and risk levels.
+Maintains worker classifications such as Welder, Scaffolder, or Pipefitter and risk levels. DEVELOPER has the default management grant; other roles require an explicit page permission.
 
 ### `/user/manage-users`
 Identity and access management page.
-- HO/ERP_TEAM/DEVELOPER can provision users.
-- HO/ERP_TEAM/DEVELOPER can provision GM accounts with report-only access.
-- Developers may edit user passwords/profile fields.
+- DEVELOPER can provision users, including GM accounts with report-only access.
+- DEVELOPER can edit user passwords/profile fields.
 - Password changes invalidate active sessions.
 - Accounts can be activated/suspended.
+- Other roles can be granted user-management actions through Access Control; account creation and edits remain limited to the actor's assigned data scope.
+
+### `/admin-review/access-control`
+DEVELOPER and ERP_TEAM manage role templates, per-user page overrides, and custom roles. Each registered page can grant View, Create, Edit, or Delete actions, and the same permissions are enforced by the server-side routes and APIs.
+- Unconfigured built-in roles keep their existing default grants. Saving a role template makes its permissions explicit; per-user page overrides replace that user's role grant for the selected page.
+- Custom roles can use global, assigned-site, or assigned-supplier data scope. Site and supplier ownership checks continue to apply in addition to page permissions.
+- Dashboard access is always retained to prevent account lockout. Developer permissions and Developer accounts are protected from modification through the permission manager.
+- The default role matrix below describes initial grants only; saved role templates and user overrides can change them.
+
+### `/admin-review/timesheet-extractor`
+An individually assignable tool for preparing non-confidential timesheet data for the SES workbook.
+- This page has no default role grants. Assign View to open it, Create to upload and process PDFs, and Edit to correct rows, copy TSV, and export Excel.
+- PDF files are processed from memory, are not saved to GridFS or disk, and are not displayed as extracted page text. Scanned or incomplete-text pages use bundled local English OCR, with live page/recognition progress in the browser.
+- The output includes columns A–I and P–R only; J–O remain blank. Pricing, rates, and cost calculations are not processed.
+- Review every extracted value before copying into cell A7 or downloading the backup workbook.
 
 ### `/admin-review/report`
 The administrative report and aggregate status overview. Its request ledger is paginated, and its CSV export can be filtered by status, site, supplier, and submission date with user-selected columns.
@@ -176,14 +198,14 @@ Server error/authentication failure view. It contains a safe return/login path a
 |---|---|---|---|---|---|---|---|
 | SUPPLIER | Own records | Yes | No | No | No | No | No |
 | DEVELOPER | Global/full | Yes | Yes | Yes | Yes | Yes | Yes |
-| HO | Global read-only/all requests | No | Yes where required | Yes | Yes | Yes | Yes |
-| ERP_TEAM | Global read-only/all requests | No | Yes | Yes | Yes | Yes | Yes |
+| HO | Global read-only/all requests | No | Yes where required | Yes | Yes | Review routing | No |
+| ERP_TEAM | Global read-only/all requests | No | Yes | Yes | Yes | Review routing | No |
 | SITE_MEDIC | Review desk | No | Medic | Limited | No | No | No |
 | SITE_HSE | Review desk | No | HSE/WQT | Limited | No | Limited | No |
-| SITE_MANAGER | Site pages | No | No | No | No | Site only | No |
+| SITE_MANAGER | Site pages | No | No | No | No | Read-only sites/roster | No |
 | GM | No | No | No | No | No | No | No |
 
-GM (General Manager) accounts can view the administrative report and export filtered records only. They do not receive approval, master-data, or user-management permissions.
+GM (General Manager) accounts receive report-view access by default and no approval, master-data, or user-management permissions unless the DEVELOPER/ERP_TEAM explicitly changes the policy.
 
 ## 5. Workforce Mobilization Workflow
 
@@ -211,13 +233,13 @@ Initial status:
 - WQT status: `Pending` for welder trades or `Not Required` otherwise.
 
 ### Stage 2: Medical review
-Medical/HSE authorized users review the packet.
+The configured Medic review site receives the packet; if no route exists, the requested site is used. Authorized review users review the packet.
 - Approved -> `medical_status = Approved`.
 - Resubmit -> `medical_status = Resubmit`.
 - Rejected -> global status becomes `Rejected`.
 
 ### Stage 3: HSE review
-HSE personnel verify safety compliance.
+The configured HSE review site receives the packet; if no route exists, the requested site is used. HSE personnel verify safety compliance.
 - Approved -> `hse_status = Approved`.
 - Resubmit -> `hse_status = Resubmit`.
 - Rejected -> global status becomes `Rejected`.
@@ -311,6 +333,11 @@ This is not the same as deleting the mobilization record or employee profile. It
 | GET | `/admin-review/medic-deck` | Medic dashboard |
 | GET | `/admin-review/hse-deck` | HSE dashboard |
 | GET | `/admin-review/report` | Administrative report |
+| GET | `/admin-review/review-routing` | Review routing settings |
+| PUT | `/admin-review/review-routing/:targetSiteId` | Save the Medic/HSE review sites for one application site |
+| GET | `/admin-review/timesheet-extractor` | Individually permissioned timesheet extractor |
+| POST | `/admin-review/timesheet-extractor/parse` | Parse in-memory PDF timesheets |
+| POST | `/admin-review/timesheet-extractor/export` | Export reviewed A–I and P–R rows |
 | GET | `/admin-review/medic/pending` | Medic queue |
 | GET | `/admin-review/hse/pending` | HSE queue |
 | GET | `/admin-review/ho/queue` | Complete global HO queue |
@@ -326,16 +353,16 @@ This is not the same as deleting the mobilization record or employee profile. It
 |---|---|---|
 | GET | `/user/login-page` | Public EJS login page |
 | POST | `/user/login` | Public login; JWT and active Token record |
-| POST | `/user/register` | Account creation endpoint |
+| POST | `/user/register` | DEVELOPER account creation |
 | POST | `/user/logout` | Authenticated; deactivate current Token |
 | GET | `/user/dashboard-view` | Authenticated role-based page routing |
-| GET | `/user/manage-users` | HO, ERP_TEAM, DEVELOPER |
+| GET | `/user/manage-users` | DEVELOPER |
 | GET | `/user/medic-dashboard` | Medic/HSE/management roles |
 | GET | `/user/hse-dashboard` | HSE/management roles |
-| GET | `/user/all` | Authenticated user directory |
+| GET | `/user/all` | DEVELOPER user directory |
 | PUT | `/user/update` | Legacy supplier-ID update endpoint |
-| PUT | `/user/toggle-status/:id` | Authenticated account activation/suspension |
-| PUT | `/user/update-profile/:id` | HO, ERP_TEAM, DEVELOPER |
+| PUT | `/user/toggle-status/:id` | DEVELOPER account activation/suspension |
+| PUT | `/user/update-profile/:id` | DEVELOPER |
 
 ### Mobilization
 | Method | Route | Access |
@@ -356,6 +383,7 @@ This is not the same as deleting the mobilization record or employee profile. It
 | GET | `/admin-review/medic-deck` | Clinical/HSE/management view |
 | GET | `/admin-review/hse-deck` | HSE/management view |
 | GET | `/admin-review/report` | HO, ERP_TEAM, DEVELOPER, GM (read-only) |
+| GET/PUT | `/admin-review/review-routing` | HO, ERP_TEAM, DEVELOPER routing configuration |
 | GET | `/admin-review/medic/pending` | Medic and authorized review roles |
 | GET | `/admin-review/hse/pending` | HSE and authorized review roles |
 | GET | `/admin-review/ho/queue` | HO, ERP_TEAM, DEVELOPER |
@@ -384,6 +412,7 @@ Site, supplier, and designation modules use the same REST shape:
 - `Token`: active/inactive login JWT record.
 - `Supplier`: supplier registry.
 - `Site`: project/camp/site registry.
+- `ReviewRouting`: per-application-site Medic and HSE review-site assignments.
 - `Designation`: trade/risk classifications.
 - `MobilizationRequest`: complete worker packet and review lifecycle.
 - `SubcontractorEmployee`: approved workforce employee/profile record.
@@ -596,13 +625,14 @@ When MongoDB and the application are running, execute the repository smoke check
 node verify_role_flow.js
 ```
 
-The smoke check creates a temporary HO account, signs in, and verifies dashboard/site access. Remove or isolate test accounts and records in non-production environments.
+The smoke check creates a temporary HO account, signs in, and verifies dashboard/review-routing access. Remove or isolate test accounts and records in non-production environments.
 
 ### Pre-production verification
 
 - Confirm `npm start` reaches MongoDB and logs successful GridFS bucket initialization.
 - Confirm the login page, favicon/logo, and login redirect.
 - Verify each role receives only authorized pages and APIs.
+- Confirm HO, ERP_TEAM, and DEVELOPER can save review routing; SITE_MEDIC/SITE_HSE queues and decision endpoints honor those assignments.
 - Verify supplier submission isolation and global HO/ERP/DEVELOPER views.
 - Upload each supported PDF field and confirm 5 MB/ PDF-only enforcement.
 - Confirm WQT is mandatory for Welder trades and not required for other trades.

@@ -4,6 +4,7 @@
   "description": "This application manages the document and dehire process init",
   "main": "index.js",
   "scripts": {
+    "build:css": "tailwindcss -i ./public/css/tailwind.input.css -o ./public/css/tailwind.css --minify",
     "test": "jest --detectOpenHandles --forceExit --runInBand",
     "start": "node index.js",
     "dev": "nodemon index.js"
@@ -16,11 +17,16 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
+  "engines": {
+    "node": ">=22.13.0 || >=24"
+  },
   "bugs": {
     "url": "https://github.com/krishna8464/SAS_SUBCON/issues"
   },
   "homepage": "https://github.com/krishna8464/SAS_SUBCON#readme",
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@tesseract.js-data/eng": "^1.0.0",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -39,12 +45,15 @@
     "multer-gridfs-storage": "^5.0.2",
     "nodemon": "^3.1.14",
     "path": "^0.12.7",
+    "pdfjs-dist": "^6.5.438",
     "regex": "^6.1.0",
     "socket.io": "^4.8.4",
     "supertest": "^7.3.2",
+    "tesseract.js": "^7.0.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "^4.3.0",
     "tailwindcss": "^4.3.0"
   }
 }

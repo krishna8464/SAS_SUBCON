@@ -3,6 +3,9 @@ const Supplier = require("../models/supplier"); // Ensure this matches your file
 // 1. REGISTER A NEW SUBCONTRACTOR COMPANY
 const createSupplier = async (req, res) => {
     try {
+        if (req.user.scopeType !== "global") {
+            return res.status(403).json({ message: "Only global-scope accounts can register suppliers." });
+        }
         const { supplier_name, cr_number, contact_email, contact_phone, status } = req.body;
 
         // Validation: Verify all required data fields are supplied
@@ -47,7 +50,15 @@ const createSupplier = async (req, res) => {
 // 2. FETCH ALL REGISTERED SUPPLIERS (Sorted Alphabetically by Company Name)
 const getAllSuppliers = async (req, res) => {
     try {
-        const suppliers = await Supplier.find().sort({ supplier_name: 1 });
+        const filter = {};
+        if (req.user.scopeType === "supplier") {
+            const supplierId = req.user.supplier_id || req.user.supplierId;
+            if (!supplierId) return res.status(403).json({ message: "Assigned supplier context is missing." });
+            filter._id = supplierId;
+        } else if (req.user.scopeType !== "global") {
+            return res.status(403).json({ message: "Supplier registry is outside your assigned scope." });
+        }
+        const suppliers = await Supplier.find(filter).sort({ supplier_name: 1 });
         res.status(200).json({ count: suppliers.length, suppliers });
     } catch (error) {
         res.status(500).json({ message: "Error fetching suppliers", error: error.message });
@@ -61,6 +72,13 @@ const getSupplierById = async (req, res) => {
         if (!supplier) {
             return res.status(404).json({ message: "Supplier company records not found." });
         }
+        if (req.user.scopeType === "supplier"
+            && String(supplier._id) !== String(req.user.supplier_id || req.user.supplierId)) {
+            return res.status(403).json({ message: "This supplier is outside your assigned scope." });
+        }
+        if (!["global", "supplier"].includes(req.user.scopeType)) {
+            return res.status(403).json({ message: "Supplier registry is outside your assigned scope." });
+        }
         res.status(200).json(supplier);
     } catch (error) {
         res.status(500).json({ message: "Error fetching supplier profile", error: error.message });
@@ -72,6 +90,13 @@ const updateSupplier = async (req, res) => {
     try {
         const { supplier_name, cr_number, contact_email, contact_phone, status } = req.body;
         const currentId = req.params.id;
+        if (req.user.scopeType === "supplier"
+            && String(currentId) !== String(req.user.supplier_id || req.user.supplierId)) {
+            return res.status(403).json({ message: "You can only edit your assigned supplier." });
+        }
+        if (!["global", "supplier"].includes(req.user.scopeType)) {
+            return res.status(403).json({ message: "Supplier registry is outside your assigned scope." });
+        }
         const updateFields = {};
 
         // If CR number is being modified, ensure it doesn't collide with another company record
@@ -127,6 +152,10 @@ const deleteSupplier = async (req, res) => {
         const targetSupplier = await Supplier.findById(req.params.id);
         if (!targetSupplier) {
             return res.status(404).json({ message: "Supplier company records not found." });
+        }
+        if (req.user.scopeType !== "global"
+            && (req.user.scopeType !== "supplier" || String(targetSupplier._id) !== String(req.user.supplier_id || req.user.supplierId))) {
+            return res.status(403).json({ message: "You can only change supplier status within your assigned scope." });
         }
 
         // 2. Compute the exact opposite state dynamically

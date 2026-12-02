@@ -32,7 +32,14 @@ describe("dashboard list pagination and filters", () => {
             json: jest.fn()
         };
 
-        expect(User.schema.path("role").enumValues).toContain("GM");
+        const generalManager = new User({
+            name: "General Manager",
+            email: "gm@example.test",
+            password: "password",
+            role: "GM",
+            cell_number: "00000000"
+        });
+        expect(generalManager.validateSync()).toBeUndefined();
         expect(REPORT_VIEW_ROLES).toContain("GM");
         expect(() => authorizeRoles(...REPORT_VIEW_ROLES)(
             { user: { role: "GM" } },

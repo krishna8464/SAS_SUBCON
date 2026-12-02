@@ -7,23 +7,13 @@
     <title>SAS_SUBCON - Subcontractor Mobilization Hub</title>
     <link rel="stylesheet" href="/css/style.css">
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
-    <script src="/js/auth_guard.js"></script>
+    <script src="/js/auth_guard.js?v=4"></script>
     <script src="/js/professional_ui.js"></script>
-    <link rel="stylesheet" href="/css/theme.css">
+    <link rel="stylesheet" href="/css/theme.css?v=5">
     <link rel="stylesheet" href="/css/company_brand.css">
     <script src="/js/theme_manager.js"></script>
     <script src="/js/company_brand.js"></script>
     <script src="/socket.io/socket.io.js"></script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
-                }
-            }
-        };
-    </script>
 </head>
 <body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0">
     <!-- TOAST NOTIFICATION -->
@@ -386,18 +376,18 @@
                 const siteName = req.target_site_id ? req.target_site_id.site_name : 'Site Unassigned';
 
                 const gateBadge = (status, label, fileUrl, fieldKey) => {
-                    let color = 'bg-slate-800 text-slate-400 border-slate-700';
+                    let color = 'status-badge--pending bg-slate-800 text-slate-400 border-slate-700';
                     let icon = '⏳';
-                    if (status === 'Approved') { color = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'; icon = '✓'; }
-                    else if (status === 'Resubmit') { color = 'bg-rose-500/20 text-rose-300 border-rose-500/40'; icon = '⚠️'; }
-                    else if (status === 'Not Required') { color = 'bg-slate-800/40 text-slate-500 border-slate-800'; icon = '—'; }
+                    if (status === 'Approved') { color = 'status-badge--approved bg-emerald-500/10 text-emerald-400 border-emerald-500/20'; icon = '✓'; }
+                    else if (status === 'Resubmit') { color = 'status-badge--rejected bg-rose-500/20 text-rose-300 border-rose-500/40'; icon = '⚠️'; }
+                    else if (status === 'Not Required') { color = 'status-badge--neutral bg-slate-800/40 text-slate-500 border-slate-800'; icon = '—'; }
 
                     const needsCorrection = status === 'Resubmit';
                     return `
                         <div class="flex items-center justify-between gap-2 border border-slate-800/70 rounded-lg px-2.5 py-1 bg-slate-900/50">
                             <span class="text-[10px] text-slate-400 font-bold uppercase">${label}</span>
                             <div class="flex items-center gap-1.5">
-                                <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${color}">${icon} ${status}</span>
+                                <span class="status-badge px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${color}">${icon} ${status}</span>
                                 ${fileUrl ? `<a href="${fileUrl}" target="_blank" class="text-blue-400 hover:text-blue-300 font-bold text-[10px] underline">PDF</a>` : ''}
                                 ${needsCorrection ? `<button type="button" onclick="triggerFileResubmitPrompt('${req._id}', '${fieldKey}', '${req.employee_name}')" class="bg-rose-600 hover:bg-rose-500 text-white font-black text-[9px] px-1.5 py-0.5 rounded uppercase">Fix</button>` : ''}
                             </div>
@@ -405,10 +395,11 @@
                     `;
                 };
 
-                let statusBadgeColor = 'bg-amber-500/10 text-amber-300 border-amber-500/20';
-                if (req.status === 'Approved') statusBadgeColor = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
-                else if (req.status === 'Rejected') statusBadgeColor = 'bg-rose-500/10 text-rose-400 border-rose-500/30';
-                else if (req.status === 'Cancelled') statusBadgeColor = 'bg-slate-800 text-slate-400 border-slate-700';
+                let statusBadgeColor = 'status-badge--pending bg-amber-500/10 text-amber-300 border-amber-500/20';
+                if (req.status === 'Approved') statusBadgeColor = 'status-badge--approved bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+                else if (req.status === 'Rejected') statusBadgeColor = 'status-badge--rejected bg-rose-500/10 text-rose-400 border-rose-500/30';
+                else if (req.status === 'Cancelled') statusBadgeColor = 'status-badge--cancelled bg-rose-500/10 text-rose-400 border-rose-500/30';
+                else if (req.status === 'Pending Site Admin') statusBadgeColor = 'status-badge--info bg-blue-500/10 text-blue-300 border-blue-500/20';
 
                 const isAdminOperator = ['HO', 'ERP_TEAM', 'DEVELOPER'].includes(currentPortalRole);
                 const canDrop = isAdminOperator
@@ -434,7 +425,7 @@
                         ${isWelder ? gateBadge(req.wqt_status || 'Pending', 'WQT', req.wqt_file_url, 'wqt_file') : ''}
                     </td>
                     <td class="px-5 py-4">
-                        <span class="inline-flex px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${statusBadgeColor}">
+                        <span class="status-badge inline-flex px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${statusBadgeColor}">
                             ${req.status || 'Under Review'}
                         </span>
                         <div class="text-[10px] text-slate-500 mt-1">Submitted: ${new Date(req.createdAt).toLocaleDateString('en-GB')}</div>

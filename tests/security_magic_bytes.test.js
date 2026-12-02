@@ -61,6 +61,31 @@ describe("File Signature (Magic Bytes) Security Suite", () => {
         validatePdfMagicBytes(req, res, next);
     });
 
+    it("should validate PDF signatures in in-memory uploads", (done) => {
+        const req = {
+            files: [{ buffer: Buffer.from("%PDF-1.7\ncontent"), originalname: "timesheet.pdf" }]
+        };
+        validatePdfMagicBytes(req, {}, done);
+    });
+
+    it("should reject invalid in-memory PDF uploads", (done) => {
+        const req = {
+            files: [{ buffer: Buffer.from("MZ executable"), originalname: "timesheet.pdf" }]
+        };
+        const res = {
+            status: function (code) {
+                expect(code).toBe(400);
+                return {
+                    json: function (data) {
+                        expect(data.message).toMatch(/File signature verification failed/);
+                        done();
+                    }
+                };
+            }
+        };
+        validatePdfMagicBytes(req, res, () => done(new Error("Should reject an invalid PDF buffer.")));
+    });
+
     it("should allow legitimate OpenXML (.xlsx) files beginning with PK header", (done) => {
         const req = {
             file: {

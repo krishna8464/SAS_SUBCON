@@ -4,6 +4,9 @@ const Site = require("../models/sites"); // Ensure this path matches your file s
 // 1. CREATE A NEW PHYSICAL OPERATIONAL SITE (With Site Code & Case-Insensitive Checks)
 const createSite = async (req, res) => {
     try {
+        if (req.user.scopeType !== "global") {
+            return res.status(403).json({ message: "Only global-scope accounts can create sites." });
+        }
         const { site_code, site_name, location, status } = req.body;
 
         // Basic validation check
@@ -47,7 +50,12 @@ const createSite = async (req, res) => {
 // 2. GET ALL SITES (Sorted Alphabetically by Site Code)
 const getAllSites = async (req, res) => {
     try {
-        const sites = await Site.find().sort({ site_code: 1 });
+        const filter = {};
+        if (req.user.scopeType === "site") {
+            if (!req.user.site_id) return res.status(403).json({ message: "Assigned site context is missing." });
+            filter._id = req.user.site_id;
+        }
+        const sites = await Site.find(filter).sort({ site_code: 1 });
         res.status(200).json({ count: sites.length, sites });
     } catch (error) {
         res.status(500).json({ message: "Error fetching sites", error: error.message });
@@ -61,6 +69,10 @@ const getSiteById = async (req, res) => {
         if (!site) {
             return res.status(404).json({ message: "Site not found" });
         }
+        if (req.user.isCustomRole && req.user.scopeType === "site"
+            && String(site._id) !== String(req.user.site_id)) {
+            return res.status(403).json({ message: "This site is outside your assigned scope." });
+        }
         res.status(200).json(site);
     } catch (error) {
         res.status(500).json({ message: "Error fetching site details", error: error.message });
@@ -72,6 +84,12 @@ const updateSite = async (req, res) => {
     try {
         const { site_code, site_name, location, status } = req.body;
         const currentSiteId = req.params.id;
+        if (req.user.scopeType === "site" && String(currentSiteId) !== String(req.user.site_id)) {
+            return res.status(403).json({ message: "You can only edit your assigned site." });
+        }
+        if (req.user.scopeType === "supplier") {
+            return res.status(403).json({ message: "Supplier-scoped accounts cannot edit site records." });
+        }
 
         // Object to hold fields that need to be updated
         const updateFields = {};
@@ -128,6 +146,10 @@ const deleteSite = async (req, res) => {
         if (!targetSite) {
             return res.status(404).json({ message: "Operational site profile not found." });
         }
+        if (req.user.scopeType !== "global"
+            && (req.user.scopeType !== "site" || String(targetSite._id) !== String(req.user.site_id))) {
+            return res.status(403).json({ message: "You can only change site status within your assigned scope." });
+        }
 
         // 2. Compute the exact opposite binary state value toggle parameter
         const nextStatusState = targetSite.status === "Active" ? "Inactive" : "Active";
@@ -167,7 +189,10 @@ const searchActiveWorkers = async (req, res) => {
         }
 
         // Site filter: if SITE_MANAGER has an assigned site or site_id is passed
-        if (site_id && mongoose.Types.ObjectId.isValid(site_id)) {
+        if (req.user.isCustomRole && req.user.scopeType === "site") {
+            if (!req.user.site_id) return res.status(403).json({ message: "Assigned site context is missing." });
+            filter.current_site_id = req.user.site_id;
+        } else if (site_id && mongoose.Types.ObjectId.isValid(site_id)) {
             filter.current_site_id = site_id;
         } else if (req.user.role === 'SITE_MANAGER' && req.user.site_id && mongoose.Types.ObjectId.isValid(req.user.site_id)) {
             filter.current_site_id = req.user.site_id;
@@ -228,7 +253,7 @@ const dehireWorker = async (req, res) => {
         }
 
         // Check SITE_MANAGER site scope if applicable
-        if (req.user.role === 'SITE_MANAGER' && req.user.site_id) {
+        if ((req.user.role === 'SITE_MANAGER' || (req.user.isCustomRole && req.user.scopeType === 'site')) && req.user.site_id) {
             const userSiteId = req.user.site_id.toString();
             const empSiteId = employee.current_site_id ? employee.current_site_id._id.toString() : null;
             if (empSiteId && empSiteId !== userSiteId) {
