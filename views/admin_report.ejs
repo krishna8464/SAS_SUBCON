@@ -6,7 +6,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SAS_SUBCON - Admin Operations Report</title>
   <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
-  <link rel="stylesheet" href="/css/theme.css?v=5"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script>
+  <link rel="stylesheet" href="/css/theme.css?v=12"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/auth_guard.js?v=10"></script><script src="/js/theme_manager.js"></script><script defer src="/js/company_brand.js"></script>
+  <style>
+    .report-kpi-value { line-height: 1.1; }
+    :root[data-theme="light"] .report-kpi-value { color: #0f172a !important; text-shadow: none; }
+    :root[data-theme="light"] .report-kpi-label { color: #334155 !important; }
+    :root[data-theme="light"] .report-kpi-caption { color: #475569 !important; opacity: 1 !important; }
+  </style>
 </head>
 <body class="bg-slate-950 min-h-screen text-slate-100 antialiased font-sans">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -51,59 +57,82 @@
     <!-- ━━━━━━ TIER 1 KPI CARDS: Core Pipeline Counts ━━━━━━ -->
     <section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-slate-500 mb-3">📋 Total Requests</p>
-        <div class="text-3xl font-black text-white"><%= stats.total %></div>
-        <div class="text-xs text-slate-500 mt-1">All-time submissions</div>
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-slate-500 mb-3">📋 Total Requests</p>
+        <div class="report-kpi-value text-3xl font-black text-white"><%= stats.total %></div>
+        <div class="report-kpi-caption text-xs text-slate-500 mt-1">Records matching current filters</div>
       </div>
       <div class="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-amber-300 mb-3">⏳ In Review</p>
-        <div class="text-3xl font-black text-amber-200"><%= stats.pending %></div>
-        <div class="text-xs text-amber-400/70 mt-1">Under Review + Pending HO</div>
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-amber-300 mb-3">⏳ In Review</p>
+        <div class="report-kpi-value text-3xl font-black text-amber-200"><%= stats.pending %></div>
+        <div class="report-kpi-caption text-xs text-amber-400/70 mt-1">In review + pending HO within filtered records</div>
       </div>
       <div class="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-emerald-300 mb-3">✅ Approved</p>
-        <div class="text-3xl font-black text-emerald-200"><%= stats.approved %></div>
-        <div class="text-xs text-emerald-400/70 mt-1">Approved + Site Pending</div>
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-emerald-300 mb-3">✅ Approved</p>
+        <div class="report-kpi-value text-3xl font-black text-emerald-200"><%= stats.approved %></div>
+        <div class="report-kpi-caption text-xs text-emerald-400/70 mt-1">Approved + site pending within filtered records</div>
       </div>
       <div class="bg-rose-500/10 border border-rose-500/20 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-rose-300 mb-3">❌ Rejected</p>
-        <div class="text-3xl font-black text-rose-200"><%= stats.rejected %></div>
-        <div class="text-xs text-rose-400/70 mt-1">Terminal rejections</div>
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-rose-300 mb-3">❌ Rejected</p>
+        <div class="report-kpi-value text-3xl font-black text-rose-200"><%= stats.rejected %></div>
+        <div class="report-kpi-caption text-xs text-rose-400/70 mt-1">Terminal rejections</div>
       </div>
       <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-slate-400 mb-3">🚫 Cancelled</p>
-        <div class="text-3xl font-black text-slate-300"><%= stats.cancelled %></div>
-        <div class="text-xs text-slate-500 mt-1">Withdrawn applications</div>
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-slate-400 mb-3">🚫 Cancelled</p>
+        <div class="report-kpi-value text-3xl font-black text-slate-300"><%= stats.cancelled %></div>
+        <div class="report-kpi-caption text-xs text-slate-500 mt-1">Withdrawn applications</div>
       </div>
     </section>
 
     <!-- ━━━━━━ TIER 2 KPI CARDS: Clearance Gate Metrics ━━━━━━ -->
     <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
       <div class="bg-blue-500/10 border border-blue-500/20 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-blue-300 mb-3">🩺 Medical Cleared</p>
-        <div class="text-2xl font-black text-blue-200"><%= stats.medic_approved %></div>
-        <div class="text-xs text-blue-400/70 mt-1">of <%= stats.total %> total submissions</div>
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-blue-300 mb-3">🩺 Medical Cleared</p>
+        <div class="report-kpi-value text-2xl font-black text-blue-200"><%= stats.medic_approved %></div>
+        <div class="report-kpi-caption text-xs text-blue-400/70 mt-1">of <%= stats.total %> total submissions</div>
       </div>
       <div class="bg-teal-500/10 border border-teal-500/20 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-teal-300 mb-3">🛡️ HSE Cleared</p>
-        <div class="text-2xl font-black text-teal-200"><%= stats.hse_approved %></div>
-        <div class="text-xs text-teal-400/70 mt-1">HSE induction approved</div>
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-teal-300 mb-3">🛡️ HSE Cleared</p>
+        <div class="report-kpi-value text-2xl font-black text-teal-200"><%= stats.hse_approved %></div>
+        <div class="report-kpi-caption text-xs text-teal-400/70 mt-1">HSE induction approved</div>
       </div>
       <div class="bg-orange-500/10 border border-orange-500/20 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-orange-300 mb-3">🛠️ WQT Pending</p>
-        <div class="text-2xl font-black text-orange-200"><%= stats.wqt_pending %></div>
-        <div class="text-xs text-orange-400/70 mt-1">Welder qual. outstanding</div>
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-orange-300 mb-3">🛠️ WQT Outstanding</p>
+        <div class="report-kpi-value text-2xl font-black text-orange-200"><%= stats.wqt_pending %></div>
+        <div class="report-kpi-caption text-xs text-orange-400/70 mt-1">Welder applications pending or resubmitted</div>
       </div>
       <div class="bg-violet-500/10 border border-violet-500/20 rounded-2xl p-5">
-        <p class="text-[10px] uppercase tracking-[0.2em] text-violet-300 mb-3">⏱️ Avg SLA</p>
-        <div class="text-2xl font-black text-violet-200">
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-violet-300 mb-3">⏱️ Avg SLA</p>
+        <div class="report-kpi-value text-2xl font-black text-violet-200">
           <% if (stats.avgSlaHours !== null) { %>
             <%= stats.avgSlaHours %>h
           <% } else { %>
             —
           <% } %>
         </div>
-        <div class="text-xs text-violet-400/70 mt-1">Submission to resolution</div>
+        <div class="report-kpi-caption text-xs text-violet-400/70 mt-1">Submission to resolution</div>
+      </div>
+    </section>
+
+    <section class="grid grid-cols-2 xl:grid-cols-4 gap-4" aria-label="Workforce allocation and document expiry">
+      <div class="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-5">
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-emerald-300 mb-2">Active workers</p>
+        <div class="report-kpi-value text-2xl font-black text-emerald-200"><%= allocationExpiryStats.active %></div>
+        <div class="report-kpi-caption mt-1 text-xs text-emerald-400/70">Current roster under site, supplier, and trade filters</div>
+      </div>
+      <div class="rounded-2xl border border-amber-500/20 bg-amber-500/10 p-5">
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-amber-300 mb-2">Legacy pending activation</p>
+        <div class="report-kpi-value text-2xl font-black text-amber-200"><%= allocationExpiryStats.pending_allocation %></div>
+        <div class="report-kpi-caption mt-1 text-xs text-amber-400/70">Older profiles still need a joining date; no room assignment required</div>
+      </div>
+      <div class="rounded-2xl border border-rose-500/20 bg-rose-500/10 p-5">
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-rose-300 mb-2">Civil IDs expired</p>
+        <div class="report-kpi-value text-2xl font-black text-rose-200"><%= allocationExpiryStats.civil_id_expired %></div>
+        <div class="report-kpi-caption mt-1 text-xs text-rose-400/70">Active and pending-allocation profiles</div>
+      </div>
+      <div class="rounded-2xl border border-orange-500/20 bg-orange-500/10 p-5">
+        <p class="report-kpi-label text-[10px] uppercase tracking-[0.2em] text-orange-300 mb-2">Expiry in 30 days</p>
+        <div class="report-kpi-value text-2xl font-black text-orange-200"><%= allocationExpiryStats.civil_id_due_30_days %></div>
+        <div class="report-kpi-caption mt-1 text-xs text-orange-400/70">Civil ID renewal follow-up</div>
       </div>
     </section>
 
@@ -177,14 +206,33 @@
         <div>
           <p class="text-[10px] uppercase tracking-[0.25em] text-emerald-400 font-bold">Filtered Data Export</p>
           <h2 class="text-xl font-black text-white mt-1">Choose records and columns</h2>
-          <p class="text-xs text-slate-400 mt-1">Filter by status, site, supplier, or submission date before downloading.</p>
+          <p class="text-xs text-slate-400 mt-1">Filter by status, site, contract company, or submission date before downloading.</p>
         </div>
         <span class="text-[10px] uppercase tracking-wider text-slate-400 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2">Approved-only export available</span>
       </div>
 
-      <form method="get" action="/admin-review/report/export-csv" class="space-y-5">
+      <div class="mb-5 grid grid-cols-1 gap-3 rounded-2xl border border-slate-800 bg-slate-950 p-4 md:grid-cols-[1fr_auto_auto]">
+        <label class="text-xs text-slate-400">
+          Saved templates
+          <select id="reportTemplateSelect" class="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-white">
+            <option value="">Choose a saved template</option>
+            <% reportTemplates.forEach(function(template) { %>
+              <option value="<%= template._id %>"><%= template.name %></option>
+            <% }); %>
+          </select>
+        </label>
+        <button type="button" onclick="loadReportTemplate()" class="self-end rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-2.5 text-xs font-bold text-blue-200 hover:bg-blue-500/20">Load template</button>
+        <button type="button" onclick="deleteReportTemplate()" class="self-end rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-bold text-rose-200 hover:bg-rose-500/20">Delete template</button>
+        <div class="flex gap-2 md:col-span-3">
+          <input id="reportTemplateName" type="text" maxlength="60" placeholder="Template name (e.g. Monthly Welder Review)" class="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-white">
+          <button type="button" onclick="saveReportTemplate()" class="rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-black text-white hover:bg-violet-500">Save current filters</button>
+        </div>
+        <p id="reportTemplateFeedback" class="hidden text-xs md:col-span-3" aria-live="polite"></p>
+      </div>
+
+      <form id="reportExportForm" method="get" action="/admin-review/report" class="space-y-5">
         <input type="hidden" name="selectionMode" value="custom">
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3">
           <label class="text-xs text-slate-400">
             Overall status
             <select name="status" class="mt-1.5 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white">
@@ -204,11 +252,20 @@
             </select>
           </label>
           <label class="text-xs text-slate-400">
-            Supplier
+            Contract / Hiring Company
             <select name="supplierId" class="mt-1.5 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white">
-              <option value="">All suppliers</option>
+              <option value="">All contract companies</option>
               <% reportSuppliers.forEach(function(supplier) { %>
                 <option value="<%= supplier.id %>" <%= reportFilters.supplierId === supplier.id ? 'selected' : '' %>><%= supplier.label %></option>
+              <% }); %>
+            </select>
+          </label>
+          <label class="text-xs text-slate-400">
+            Trade / designation
+            <select name="designationId" class="mt-1.5 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white">
+              <option value="">All trades</option>
+              <% reportDesignations.forEach(function(designation) { %>
+                <option value="<%= designation._id %>" <%= reportFilters.designationId === String(designation._id) ? 'selected' : '' %>><%= designation.title %></option>
               <% }); %>
             </select>
           </label>
@@ -235,10 +292,15 @@
         </fieldset>
 
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
-          <p class="text-[11px] text-slate-500">The download includes only records and fields matching your selections.</p>
-          <button type="submit" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition">
-            <span>⬇️</span> Download filtered CSV
-          </button>
+          <p class="text-[11px] text-slate-500">Preview filters on the page or download only matching records and selected fields.</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" formaction="/admin-review/report" class="inline-flex items-center gap-2 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-2.5 text-xs font-black uppercase tracking-widest text-blue-200 transition hover:bg-blue-500/20">
+              Preview filtered report
+            </button>
+            <button type="submit" formaction="/admin-review/report/export-csv" class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-black uppercase tracking-widest text-white transition hover:bg-emerald-500">
+              <span>⬇️</span> Download filtered CSV
+            </button>
+          </div>
         </div>
       </form>
     </section>
@@ -247,7 +309,7 @@
     <section class="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
       <div class="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 flex-wrap">
         <div>
-          <p class="text-[10px] uppercase tracking-[0.25em] text-violet-400 font-bold">Request Ledger</p>
+          <p class="text-[10px] uppercase tracking-[0.25em] text-violet-400 font-bold">Worker Applications</p>
           <h2 class="text-xl font-black mt-1 text-white">All Mobilization Requests (<%= requests ? requests.length : 0 %>)</h2>
         </div>
         <label for="reportPageSize" class="flex items-center gap-2 text-xs text-slate-400">
@@ -272,11 +334,12 @@
           <thead class="bg-slate-950/70 text-slate-400 uppercase tracking-wider text-[10px]">
             <tr>
               <th class="px-4 py-3">Worker</th>
-              <th class="px-4 py-3">Supplier</th>
+              <th class="px-4 py-3">Contract / Hiring Company</th>
               <th class="px-4 py-3">Site</th>
               <th class="px-4 py-3">Designation</th>
               <th class="px-4 py-3">Urgency</th>
               <th class="px-4 py-3">Status</th>
+              <th class="px-4 py-3">Stage / Wait (hours)</th>
               <th class="px-4 py-3">Medical / HSE</th>
               <th class="px-4 py-3">Subcon ID</th>
               <th class="px-4 py-3">Submitted</th>
@@ -285,7 +348,7 @@
           <tbody>
             <% if (!requests || !requests.length) { %>
               <tr>
-                <td colspan="9" class="px-4 py-10 text-center text-slate-500 text-xs uppercase tracking-wider">No mobilization requests available.</td>
+                <td colspan="10" class="px-4 py-10 text-center text-slate-500 text-xs uppercase tracking-wider">No mobilization requests available.</td>
               </tr>
             <% } else { %>
               <% requests.forEach(function(request) { %>
@@ -323,12 +386,24 @@
                     <% if (request.status === 'Cancelled') badgeClass = 'status-badge--cancelled bg-rose-500/10 text-rose-300 border border-rose-500/20'; %>
                     <span class="status-badge inline-flex px-2 py-1 rounded-full text-[10px] uppercase tracking-wider font-black <%= badgeClass %>"><%= request.status %></span>
                   </td>
+                  <td class="px-4 py-4 text-xs">
+                    <div class="font-bold text-violet-200"><%= request.report_current_stage %></div>
+                    <div class="mt-1 text-[10px] text-slate-400">Current wait: <%= request.report_stage_wait_hours %>h</div>
+                    <% if (request.report_sla_overdue) { %>
+                      <span class="mt-1 inline-flex rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[9px] font-black uppercase text-rose-300">Overdue · SLA <%= slaThresholdHours %>h</span>
+                    <% } %>
+                    <div class="mt-2 space-y-0.5 text-[9px] text-slate-500">
+                      <div>Site reviews: <%= request.report_stage_durations.siteReviews === '' ? '—' : request.report_stage_durations.siteReviews + 'h' %></div>
+                      <div>Supplier correction: <%= request.report_stage_durations.supplierResubmission === '' ? '—' : request.report_stage_durations.supplierResubmission + 'h' %></div>
+                      <div>HO approval: <%= request.report_stage_durations.hoApproval === '' ? '—' : request.report_stage_durations.hoApproval + 'h' %></div>
+                      <div>Legacy activation: <%= request.report_stage_durations.siteAllocation === '' ? '—' : request.report_stage_durations.siteAllocation + 'h' %></div>
+                    </div>
+                  </td>
                   <td class="px-4 py-4 text-slate-200 text-xs">
                     <div><span class="text-slate-400">Med:</span> <%= request.medical_status || 'Pending' %></div>
                     <div><span class="text-slate-400">HSE:</span> <%= request.hse_status || 'Pending' %></div>
-                    <% if (request.wqt_status && request.wqt_status !== 'Not Required') { %>
-                      <div><span class="text-slate-400">WQT:</span> <%= request.wqt_status %></div>
-                    <% } %>
+                    <% const requiresWqt = request.designation_id && /welder/i.test(request.designation_id.title || ''); %>
+                    <div><span class="text-slate-400">WQT:</span> <%= requiresWqt ? (request.wqt_status || 'Pending') : 'Not Required' %></div>
                   </td>
                   <td class="px-4 py-4">
                     <% if (request.subcon_id) { %>
@@ -393,6 +468,107 @@
       renderReportPage();
     });
     renderReportPage();
+
+    const reportTemplateToken = localStorage.getItem('token') || '';
+    const reportTemplateSelect = document.getElementById('reportTemplateSelect');
+    const reportTemplateFeedback = document.getElementById('reportTemplateFeedback');
+    const reportForm = document.getElementById('reportExportForm');
+
+    function showReportTemplateFeedback(message, isError) {
+      reportTemplateFeedback.textContent = message;
+      reportTemplateFeedback.classList.remove('hidden', 'text-rose-300', 'text-emerald-300');
+      reportTemplateFeedback.classList.add(isError ? 'text-rose-300' : 'text-emerald-300');
+    }
+
+    async function refreshReportTemplates(selectedId) {
+      const response = await fetch('/admin-review/report/templates', {
+        headers: { Authorization: `Bearer ${reportTemplateToken}` }
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Unable to load saved templates.');
+      reportTemplateSelect.innerHTML = '<option value="">Choose a saved template</option>';
+      (data.templates || []).forEach(template => {
+        const option = document.createElement('option');
+        option.value = template._id;
+        option.textContent = template.name;
+        reportTemplateSelect.appendChild(option);
+      });
+      if (selectedId) reportTemplateSelect.value = selectedId;
+      return data.templates || [];
+    }
+
+    function getReportTemplatePayload() {
+      const values = new FormData(reportForm);
+      return {
+        name: document.getElementById('reportTemplateName').value.trim(),
+        status: values.get('status') || 'all',
+        siteId: values.get('siteId') || '',
+        supplierId: values.get('supplierId') || '',
+        designationId: values.get('designationId') || '',
+        from: values.get('from') || '',
+        to: values.get('to') || '',
+        fields: Array.from(reportForm.querySelectorAll('input[name="fields"]:checked')).map(field => field.value)
+      };
+    }
+
+    async function saveReportTemplate() {
+      try {
+        const response = await fetch('/admin-review/report/templates', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${reportTemplateToken}`
+          },
+          body: JSON.stringify(getReportTemplatePayload())
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Unable to save report template.');
+        await refreshReportTemplates(data.template && data.template._id);
+        showReportTemplateFeedback('Template saved for your account.', false);
+      } catch (error) {
+        showReportTemplateFeedback(error.message || 'Unable to save report template.', true);
+      }
+    }
+
+    async function loadReportTemplate() {
+      try {
+        const templateId = reportTemplateSelect.value;
+        if (!templateId) throw new Error('Choose a saved template first.');
+        const templates = await refreshReportTemplates(templateId);
+        const template = templates.find(item => item._id === templateId);
+        if (!template) throw new Error('Saved template not found.');
+        const filters = template.filters || {};
+        ['status', 'siteId', 'supplierId', 'designationId', 'from', 'to'].forEach(name => {
+          const field = reportForm.elements.namedItem(name);
+          if (field) field.value = filters[name] || (name === 'status' ? 'all' : '');
+        });
+        const selectedFields = new Set(template.fields || []);
+        reportForm.querySelectorAll('input[name="fields"]').forEach(field => {
+          field.checked = selectedFields.has(field.value);
+        });
+        showReportTemplateFeedback('Template filters and columns loaded. Preview or download to apply them.', false);
+      } catch (error) {
+        showReportTemplateFeedback(error.message || 'Unable to load report template.', true);
+      }
+    }
+
+    async function deleteReportTemplate() {
+      try {
+        const templateId = reportTemplateSelect.value;
+        if (!templateId) throw new Error('Choose a saved template first.');
+        if (!window.confirm('Delete this saved report template?')) return;
+        const response = await fetch(`/admin-review/report/templates/${encodeURIComponent(templateId)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${reportTemplateToken}` }
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Unable to delete report template.');
+        await refreshReportTemplates();
+        showReportTemplateFeedback(data.message || 'Template deleted.', false);
+      } catch (error) {
+        showReportTemplateFeedback(error.message || 'Unable to delete report template.', true);
+      }
+    }
   </script>
 </body>
 </html>

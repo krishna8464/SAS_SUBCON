@@ -75,7 +75,7 @@ const updateReviewRouting = async (req, res) => {
                     updated_by: req.user.id || req.user.userid
                 }
             },
-            { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+            { returnDocument: "after", upsert: true, runValidators: true, setDefaultsOnInsert: true }
         );
 
         return res.status(200).json({

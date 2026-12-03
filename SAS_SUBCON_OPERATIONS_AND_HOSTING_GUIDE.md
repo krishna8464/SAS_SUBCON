@@ -33,6 +33,9 @@ The following sections supersede older descriptions in this guide. The applicati
 | `MONGO_URL` | Yes in hosted environments | Primary MongoDB connection string |
 | `Mongo_url` | No | Compatibility fallback only |
 | `JWT_SECRET` | Yes in hosted environments | Used to sign and verify JWTs; production must override the code fallback |
+| `SLA_ESCALATION_HOURS` | No | Defaults to `24`; stage wait before the first in-app escalation |
+| `SLA_ESCALATION_REPEAT_HOURS` | No | Defaults to `24`; minimum hours between repeat escalation notices |
+| `SLA_SWEEP_INTERVAL_MINUTES` | No | Defaults to `60`; SLA sweep interval |
 
 The template is `.env.example`. Do not commit a real `.env`, JWT secret, or MongoDB credential.
 
@@ -75,7 +78,7 @@ Use the SVG asset for normal viewing and favicon use. It scales cleanly without 
 ## 2. System Architecture
 
 ### Runtime stack
-- Node.js 22.13.0 or newer (required by the local PDF.js parser).
+- Node.js 22.13.0 or newer (current project runtime baseline).
 - Express 5 HTTP server.
 - EJS server-rendered pages.
 - MongoDB with Mongoose.
@@ -140,20 +143,32 @@ Supplier mobilization portal.
 - SUPPLIER: registers requests and tracks only its supplier records.
 - DEVELOPER: full supplier portal capability.
 - HO/ERP_TEAM: global read-only supplier request view.
+- The Needs Correction filter shows how many applications require a replacement document and displays the reviewer's comment beside the affected document.
+- Single-worker submissions can be saved as account-scoped drafts; PDF selections are not saved and must be selected again before submission.
+- Suppliers can edit their own open applications; HO, ERP_TEAM, and DEVELOPER can edit applications when their effective `mobilization` permission includes Edit. Changes are added to application history. Changes to worker identity, trade, or site reopen the relevant reviews.
 
 The page collects worker identity, trade, site, accommodation, sponsor, urgency, remarks, and compliance PDFs. WQT is mandatory only for welder designations.
+The Bulk Excel loader previews row validation and duplicate Civil IDs before transmission, preserves text/zero-padded IDs, warns when numeric precision or scientific notation makes an ID unreliable, and can download a CSV of row errors.
+
+### Action center and SLA escalation
+Authenticated pages include an in-app action center. It delivers role- and site/supplier-scoped notifications for reviewer assignments, supplier corrections, HO-ready applications, legacy profile activation, Civil ID conflicts, and overdue stages. No external email provider is configured.
+Applications record stage entry/exit times for Site Reviews, Supplier Resubmission, HO Approval, and legacy profile activation. The SLA sweep escalates overdue work in-app using `SLA_ESCALATION_HOURS` (24 by default), repeats according to `SLA_ESCALATION_REPEAT_HOURS`, and runs every `SLA_SWEEP_INTERVAL_MINUTES`.
+
+### `/admin-review/report`
+The report ledger can be filtered by status, site, supplier, trade, and submitted date. Users can save personal export templates with their selected filters and columns. Workforce summary cards show active workers, pending allocations, expired Civil IDs, and expiries due within 30 days; the ledger and CSV export include current and historical stage wait times.
 
 ### `/mobilization/request-details/:id`
-Shows the complete worker record, gate statuses/comments, uploaded documents, assigned Subcon ID, and chronological submission/approval history.
+Shows the complete worker record, gate statuses/comments, current and previous document versions, assigned Subcon ID, and chronological submission/approval history. Authorized users can open previous/latest PDFs. Suppliers and users with `mobilization` Edit permission can edit open application details; closed applications are read-only.
 
 ### `/user/medic-dashboard`
 Used by Medical and HSE personnel. The page presents queues routed to the reviewer's assigned site and can approve or request resubmission.
+- Review queues can be sorted by urgency, SLA breach, or wait time and display overdue-review reminders. Reviewer comments and previous/current document versions are available in the review drawer.
 
 ### `/admin-review/review-routing`
 HO, ERP_TEAM, and DEVELOPER configure the Medic and HSE review site for each active application site. Existing sites without an explicit route continue to use their own site for both review teams. Routing changes affect subsequent queue reads and review authorization; they never change `target_site_id`.
 
 ### `/site/manage-sites`
-DEVELOPER creates and maintains project or camp sites. SITE_MANAGER can view site information and use the worker roster/dehire desk, but cannot edit master site data.
+DEVELOPER creates and maintains project or camp sites. SITE_MANAGER can view site information and use the worker roster/dehire desk, but cannot edit master site data. New employees are activated at HO approval; the roster can record a joining date for legacy profiles that are missing one. HO and ERP_TEAM can also use the roster to resolve an incorrect/stale assignment before approving a replacement application for the same Civil ID.
 
 ### `/supplier/manage-suppliers`
 Maintains supplier companies and corporate details. DEVELOPER has the default management grant; other roles require an explicit page permission.
@@ -176,15 +191,8 @@ DEVELOPER and ERP_TEAM manage role templates, per-user page overrides, and custo
 - Dashboard access is always retained to prevent account lockout. Developer permissions and Developer accounts are protected from modification through the permission manager.
 - The default role matrix below describes initial grants only; saved role templates and user overrides can change them.
 
-### `/admin-review/timesheet-extractor`
-An individually assignable tool for preparing non-confidential timesheet data for the SES workbook.
-- This page has no default role grants. Assign View to open it, Create to upload and process PDFs, and Edit to correct rows, copy TSV, and export Excel.
-- PDF files are processed from memory, are not saved to GridFS or disk, and are not displayed as extracted page text. Scanned or incomplete-text pages use bundled local English OCR, with live page/recognition progress in the browser.
-- The output includes columns A–I and P–R only; J–O remain blank. Pricing, rates, and cost calculations are not processed.
-- Review every extracted value before copying into cell A7 or downloading the backup workbook.
-
 ### `/admin-review/report`
-The administrative report and aggregate status overview. Its request ledger is paginated, and its CSV export can be filtered by status, site, supplier, and submission date with user-selected columns.
+The administrative report and aggregate status overview. Its WQT outstanding metric counts only open applications for Welder designations whose WQT gate is not approved; non-welder and closed applications are excluded. Its request ledger is paginated, and its CSV export can be filtered by status, site, supplier, and submission date with user-selected columns.
 
 ### `/admin-review/medic-deck` and `/admin-review/hse-deck`
 Role-specific compliance review desks.
@@ -209,8 +217,8 @@ GM (General Manager) accounts receive report-view access by default and no appro
 
 ## 5. Workforce Mobilization Workflow
 
-### Stage 1: Supplier submits worker packet
-A supplier creates a mobilization request containing:
+### Stage 1: Submit worker packet
+A supplier or authorized HO/ERP/Developer user creates a mobilization request containing:
 - Civil ID.
 - Employee name.
 - Nationality and DOB.
@@ -219,7 +227,8 @@ A supplier creates a mobilization request containing:
 - Designation/trade.
 - Target site.
 - Accommodation type.
-- Sponsor company.
+- Contract / hiring company. Supplier users are linked to their own company; HO/ERP/Developer select an active company from the list.
+- Visa sponsor company, recorded separately from the contract / hiring company.
 - Urgency.
 - Remarks.
 - Medical PDF.
@@ -253,23 +262,25 @@ WQT is considered only when the designation title contains `Welder`.
 ### Stage 5: HO queue
 When Medic, HSE, and applicable WQT gates are approved, the request advances to `Pending HO Approval`.
 HO, ERP_TEAM, and DEVELOPER can see every global request, including pending/completed states.
+The queue shows the current review stage and elapsed wait, flags incomplete prerequisites, and identifies duplicate Civil IDs before approval.
 
 ### Stage 6: Subcon ID issuance
-HO/ERP/DEVELOPER enters a unique Subcon ID and final approval reason.
+HO/ERP/DEVELOPER enters or auto-generates the Subcon ID, sets the joining date in the same approval form, and submits both with the final approval reason. If the ID field is blank, the approval action generates it automatically.
+The HO queue also supports batches of up to 25 eligible applications. HO enters an individual joining date for each selected worker; IDs are generated and approvals are processed one application at a time, with a success or failure result for each. Applications with unresolved Civil ID conflicts are excluded from batch selection and must be handled individually.
 The server:
 1. Checks the request is `Pending HO Approval`.
-2. Validates the Subcon ID is not already used.
-3. Marks old employee deployments inactive for the Civil ID.
-4. Sets request status to `Approved`.
-5. Stores the Subcon ID on the request.
-6. Creates/updates the active employee profile.
+2. Shows matching active/pending worker profiles before issuance. If it is the same worker, use the existing profile; if it is an obsolete assignment, HO can demobilize it in Site Management. HO may also explicitly proceed without demobilizing, but must confirm the override and enter an audit reason. Another open application must still be resolved or withdrawn.
+3. Validates the Subcon ID is not already used.
+4. Sets request status to `Approved` and stage to `Active`.
+5. Stores the Subcon ID and joining date on the request.
+6. Creates the employee profile as `Active` immediately; no room or bed assignment is required.
 7. Writes the approval to submission history.
 8. Generates an approval summary/email body.
 
-Final approval is terminal. Post-approval actions do not create a second site-administration approval stage.
+The employee is active as soon as HO issues the Subcon ID and records the joining date. A startup migration activates legacy `Pending Allocation` profiles that already have both values. Older profiles missing a joining date can still be completed from the roster by entering the date only; room/bed assignment is never required.
 
 ### Stage 7: 10-day document retention
-After HO approval, uploaded Medical/HSE/WQT documents are retained for 10 days and then purged from GridFS by the document retention process.
+After HO approval, all uploaded Medical/HSE/WQT document versions are retained for 10 days and then purged from GridFS by the document retention process.
 This is not the same as deleting the mobilization record or employee profile. It removes only temporary binary document blobs.
 
 ## 6. Route Reference
@@ -320,8 +331,12 @@ This is not the same as deleting the mobilization record or employee profile. It
 | GET | `/mobilization/portal` | Supplier/global mobilization page |
 | GET | `/mobilization/request-details/:id` | Detailed request page |
 | GET | `/mobilization/my-submissions` | Own supplier records or global records |
+| GET | `/mobilization/draft` | Load the signed-in user's saved submission draft |
+| PUT | `/mobilization/draft` | Save application fields without uploading PDFs |
+| DELETE | `/mobilization/draft` | Clear the signed-in user's saved draft |
 | PUT | `/mobilization/drop-request/:id` | Cancel eligible packet |
 | PUT | `/mobilization/resubmit/:id` | Resubmit packet corrections |
+| PUT | `/mobilization/update-application/:id` | Edit an open application and record changes in activity history |
 | POST | `/mobilization/submit-worker` | Upload worker packet and PDFs |
 | GET | `/mobilization/request-context/:id` | Expanded request JSON |
 | POST | `/mobilization/resubmit-file/:id` | Replace a correction PDF |
@@ -335,9 +350,6 @@ This is not the same as deleting the mobilization record or employee profile. It
 | GET | `/admin-review/report` | Administrative report |
 | GET | `/admin-review/review-routing` | Review routing settings |
 | PUT | `/admin-review/review-routing/:targetSiteId` | Save the Medic/HSE review sites for one application site |
-| GET | `/admin-review/timesheet-extractor` | Individually permissioned timesheet extractor |
-| POST | `/admin-review/timesheet-extractor/parse` | Parse in-memory PDF timesheets |
-| POST | `/admin-review/timesheet-extractor/export` | Export reviewed A–I and P–R rows |
 | GET | `/admin-review/medic/pending` | Medic queue |
 | GET | `/admin-review/hse/pending` | HSE queue |
 | GET | `/admin-review/ho/queue` | Complete global HO queue |
@@ -391,7 +403,7 @@ This is not the same as deleting the mobilization record or employee profile. It
 | POST | `/admin-review/hse/evaluate` | HSE decision |
 | POST | `/admin-review/review-docs` | HSE/WQT document decision |
 | PUT | `/admin-review/ho-clearance` | HO, ERP_TEAM, DEVELOPER final approval/rejection |
-| PUT | `/admin-review/site-allocation` | SITE_MANAGER, HO, ERP_TEAM, DEVELOPER |
+| PUT | `/admin-review/site-allocation` | SITE_MANAGER, HO, ERP_TEAM, DEVELOPER activate legacy profiles by recording a missing joining date; no room assignment |
 | POST | `/admin-review/blacklist-worker` | HO, ERP_TEAM, DEVELOPER |
 
 ### Master-data API pattern

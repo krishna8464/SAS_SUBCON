@@ -130,7 +130,7 @@ const updateSupplier = async (req, res) => {
         const updatedSupplier = await Supplier.findByIdAndUpdate(
             currentId,
             { $set: updateFields },
-            { new: true, runValidators: true }
+            { returnDocument: "after", runValidators: true }
         );
 
         if (!updatedSupplier) {

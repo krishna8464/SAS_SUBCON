@@ -127,6 +127,24 @@ const MobilizationRequestSchema = new mongoose.Schema({
         type: Date, 
         default: null 
     },
+    current_stage: {
+        type: String,
+        enum: ["Site Reviews", "Supplier Resubmission", "HO Approval", "Site Allocation", "Active", "Closed"]
+    },
+    stage_started_at: {
+        type: Date
+    },
+    stage_history: {
+        type: [{
+            stage: {
+                type: String,
+                enum: ["Site Reviews", "Supplier Resubmission", "HO Approval", "Site Allocation", "Active", "Closed"],
+                required: true
+            },
+            entered_at: { type: Date, required: true },
+            exited_at: { type: Date, default: null }
+        }]
+    },
     // 🌟 ADD THIS MISSING KEY IN YOUR MOBILIZATION REQ MODEL
     room_number: { 
         type: String, 
@@ -147,6 +165,17 @@ const MobilizationRequestSchema = new mongoose.Schema({
     // Array of file URLs to purge at purgeScheduledAt time (populated by scheduleDocumentRetentionPurge)
     purgeFileUrls: {
         type: [String],
+        default: []
+    },
+    document_history: {
+        type: [{
+            gate: { type: String, enum: ["medical", "hse", "wqt"], required: true },
+            file_url: { type: String, required: true },
+            version: { type: Number, required: true },
+            uploaded_at: { type: Date, default: Date.now },
+            uploaded_by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+            uploader_label: { type: String, default: "" }
+        }],
         default: []
     },
     submission_history: {

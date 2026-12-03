@@ -8,12 +8,13 @@
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
     <!-- 1. Local Fallback Static Stylesheet Link -->
     <link rel="stylesheet" href="/css/style.css">
-    <script src="/js/auth_guard.js?v=4"></script>
-    <script src="/js/professional_ui.js"></script>
-    <link rel="stylesheet" href="/css/theme.css?v=5">
+    <link rel="stylesheet" href="/css/theme.css?v=12">
     <link rel="stylesheet" href="/css/company_brand.css">
+    <script src="/js/auth_guard.js?v=10"></script>
+    <script src="/js/user_messages.js"></script>
+    <script src="/js/professional_ui.js"></script>
     <script src="/js/theme_manager.js"></script>
-    <script src="/js/company_brand.js"></script>
+    <script defer src="/js/company_brand.js"></script>
 </head>
 <%
     const siteActions = (pagePermissions && pagePermissions['site-management']) || [];
@@ -204,6 +205,9 @@
             <!-- SECTION 2: ACTIVE PERSONNEL ROSTER & DEHIRE DESK VIEW -->
             <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
             <div id="rosterViewSection" class="hidden flex-col space-y-6 w-full">
+                <div class="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 text-xs text-amber-100">
+                    <strong>Legacy profiles pending activation:</strong> New HO approvals become Active as soon as the Subcon ID and joining date are recorded. For older profiles missing a joining date, enter the date here to activate the employee. Room or bed assignment is not required.
+                </div>
                 <!-- Search and Filter Bar -->
                 <div class="w-full bg-slate-950 p-5 rounded-2xl border border-slate-800 shadow-xl space-y-4">
                     <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
@@ -225,7 +229,7 @@
 
                         <!-- Status Filter Tabs: Active vs Dehired vs All -->
                         <div class="p-1 rounded-xl border border-slate-800 shrink-0 select-none bg-slate-900 flex gap-1">
-                            <button type="button" id="filterWorkerActiveBtn" onclick="setWorkerStatusFilter('Active')" class="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition bg-emerald-600 text-white shadow">Active</button>
+                            <button type="button" id="filterWorkerActiveBtn" onclick="setWorkerStatusFilter('Active')" class="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition bg-emerald-600 text-white shadow">Active & Pending</button>
                             <button type="button" id="filterWorkerDehiredBtn" onclick="setWorkerStatusFilter('Dehired')" class="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200">Dehired</button>
                             <button type="button" id="filterWorkerAllBtn" onclick="setWorkerStatusFilter('All')" class="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200">All</button>
                         </div>
@@ -247,7 +251,7 @@
                                     <th class="px-6 py-4">Civil ID</th>
                                     <th class="px-6 py-4">Worker Profile</th>
                                     <th class="px-6 py-4">Deployed Worksite</th>
-                                    <th class="px-6 py-4">Supplier / Lodging</th>
+                                    <th class="px-6 py-4">Supplier / Accommodation</th>
                                     <th class="px-6 py-4">Employment Status</th>
                                     <th class="px-6 py-4 text-right">Actions Pipeline</th>
                                 </tr>
@@ -270,8 +274,8 @@
                 <div class="flex items-center gap-2">
                     <span class="p-1.5 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-lg text-lg">⚠️</span>
                     <div>
-                        <h3 class="text-base font-black uppercase tracking-wider text-white">Dehire Subcontractor Worker</h3>
-                        <p class="text-[11px] text-slate-400 font-medium">Demobilize and revoke active site allocation privileges</p>
+                        <h3 id="dehireModalTitle" class="text-base font-black uppercase tracking-wider text-white">Dehire Subcontractor Worker</h3>
+                        <p id="dehireModalDescription" class="text-[11px] text-slate-400 font-medium">Demobilize and revoke active site allocation privileges</p>
                     </div>
                 </div>
                 <button onclick="closeDehireModal()" class="text-slate-500 hover:text-white text-lg font-bold">✕</button>
@@ -291,10 +295,10 @@
 
             <!-- Dehire Reason Field -->
             <div class="space-y-2">
-                <label class="text-xs font-bold uppercase tracking-wider text-slate-300 block">Dehire / Demobilization Reason <span class="text-rose-400">*</span></label>
+                <label id="dehireReasonLabel" class="text-xs font-bold uppercase tracking-wider text-slate-300 block">Dehire / Demobilization Reason <span class="text-rose-400">*</span></label>
                 <textarea id="dehireReasonInput" rows="3" required
                     class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none transition"
-                    placeholder="State the official operational reason for dehiring this worker (mandatory for audit compliance)..."></textarea>
+                    placeholder="Why is this worker leaving the site? This reason is required."></textarea>
                 
                 <!-- Quick Preset Chips -->
                 <div class="space-y-1">
@@ -313,8 +317,37 @@
             <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
                 <button type="button" onclick="closeDehireModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition border border-slate-700">Cancel</button>
                 <button type="button" id="confirmDehireBtn" onclick="submitWorkerDehire()" class="bg-rose-600 hover:bg-rose-500 text-white font-black text-xs uppercase tracking-wider px-5 py-2.5 rounded-xl transition shadow-lg shadow-rose-900/40 flex items-center gap-2">
-                    <span>Confirm & Dehire Worker</span>
+                    <span id="confirmDehireLabel">Confirm & Dehire Worker</span>
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="allocationModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+        <div class="w-full max-w-xl space-y-5 rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+            <div class="flex items-start justify-between border-b border-slate-800 pb-3">
+                <div>
+                    <h3 class="text-base font-black uppercase tracking-wider text-white">Activate Employee Profile</h3>
+                    <p class="mt-1 text-[11px] text-slate-400">For legacy profiles missing a joining date. No room or bed assignment is required.</p>
+                </div>
+                <button type="button" onclick="closeAllocationModal()" class="text-lg font-bold text-slate-400 hover:text-white">✕</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-950 p-4 text-xs">
+                <div><span class="block text-[10px] font-bold uppercase text-slate-500">Worker</span><span id="allocationWorkerName" class="font-bold text-white">--</span></div>
+                <div><span class="block text-[10px] font-bold uppercase text-slate-500">Subcon ID</span><span id="allocationSubconId" class="font-mono font-bold text-emerald-300">--</span></div>
+                <div><span class="block text-[10px] font-bold uppercase text-slate-500">Work site</span><span id="allocationSiteName" class="font-bold text-slate-200">--</span></div>
+                <div><span class="block text-[10px] font-bold uppercase text-slate-500">Accommodation</span><span id="allocationAccommodation" class="font-bold text-slate-200">--</span></div>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label for="allocationJoiningDate" class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-300">Joining date *</label>
+                    <input id="allocationJoiningDate" type="date" required class="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white">
+                    <p id="allocationJoiningDateHelp" class="mt-1 text-[10px] text-slate-500"></p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 border-t border-slate-800 pt-3">
+                <button type="button" onclick="closeAllocationModal()" class="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-300">Cancel</button>
+                <button type="button" id="completeAllocationBtn" onclick="submitSiteAllocation()" class="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white hover:bg-emerald-500">Activate Employee</button>
             </div>
         </div>
     </div>
@@ -324,7 +357,7 @@
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-xl w-full shadow-2xl space-y-4">
             <div class="flex justify-between items-start border-b border-slate-800 pb-3">
                 <div>
-                    <h3 class="text-base font-black uppercase tracking-wider text-white">Worker Lifecycle Audit History</h3>
+                    <h3 class="text-base font-black uppercase tracking-wider text-white">Worker Activity History</h3>
                     <p id="auditModalSubtitle" class="text-[11px] text-slate-400 font-mono mt-0.5">--</p>
                 </div>
                 <button onclick="closeAuditModal()" class="text-slate-500 hover:text-white text-lg font-bold">✕</button>
@@ -357,6 +390,7 @@
         let currentWorkerStatusFilter = 'Active';
         let currentActiveTab = 'sites';
         let activeDehireWorkerId = null;
+        let activeAllocationWorkerId = null;
 
         if (!token) { 
             window.location.href = "/user/login-page"; 
@@ -659,23 +693,32 @@
                 tr.className = "hover:bg-slate-900/30 border-b border-slate-800/40 text-xs transition";
 
                 const isWorkerActive = w.employment_status === 'Active';
+                const hasUnresolvedAssignment = ['Active', 'Pending Allocation'].includes(w.employment_status);
                 const statusBadge = isWorkerActive
                     ? '<span class="px-2 py-0.5 rounded border border-emerald-500/20 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold uppercase">Active</span>'
+                    : w.employment_status === 'Pending Allocation'
+                    ? '<span class="px-2 py-0.5 rounded border border-amber-500/20 bg-amber-500/10 text-amber-400 text-[10px] font-bold uppercase">Pending Joining Date</span>'
                     : w.employment_status === 'Dehired'
                     ? '<span class="px-2 py-0.5 rounded border border-rose-500/20 bg-rose-500/10 text-rose-400 text-[10px] font-bold uppercase">Dehired</span>'
                     : `<span class="px-2 py-0.5 rounded border border-amber-500/20 bg-amber-500/10 text-amber-400 text-[10px] font-bold uppercase">${w.employment_status}</span>`;
 
                 const siteLabel = w.current_site_id ? `${w.current_site_id.site_name} (${w.current_site_id.site_code || ''})` : 'Global Core';
                 const supplierLabel = w.supplier_id ? (w.supplier_id.supplier_name || 'Subcontractor Partner') : (w.sponsor_company || 'SAS Subcontractor');
-                const lodgingLabel = w.room_number ? `Room ${w.room_number}` : (w.accommodation_type || 'Bed Pending');
+                const lodgingLabel = w.accommodation_type || 'Not specified';
                 const tradeLabel = w.designation_id ? w.designation_id.title : 'Expatriate Labor';
+                const joiningDateLabel = w.joining_date && !Number.isNaN(new Date(w.joining_date).getTime())
+                    ? new Date(w.joining_date).toLocaleDateString('en-GB')
+                    : 'Not set';
 
                 let actionHtml = '';
-                if (isWorkerActive && canEditRosterPermission) {
+                if (hasUnresolvedAssignment && canEditRosterPermission) {
                     actionHtml = `
-                        <button onclick="openDehireModal('${w._id}')" class="bg-rose-500/10 hover:bg-rose-600 hover:text-white text-rose-400 border border-rose-500/20 px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition shadow-sm flex items-center gap-1.5 ml-auto">
-                            <span>⚠️ Dehire</span>
-                        </button>
+                        <div class="flex flex-wrap justify-end gap-2">
+                            ${w.employment_status === 'Pending Allocation' ? `<button onclick="openAllocationModal('${w._id}')" class="rounded-lg border border-emerald-500/30 bg-emerald-600/15 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-300 hover:bg-emerald-600 hover:text-white">Activate Employee</button>` : ''}
+                            <button onclick="openDehireModal('${w._id}')" class="bg-rose-500/10 hover:bg-rose-600 hover:text-white text-rose-400 border border-rose-500/20 px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition shadow-sm flex items-center gap-1.5">
+                                <span>⚠️ End Assignment</span>
+                            </button>
+                        </div>
                     `;
                 } else {
                     actionHtml = `
@@ -693,6 +736,7 @@
                     <td class="px-6 py-4">
                         <div class="font-extrabold text-white uppercase">${w.employee_name}</div>
                         <div class="text-[11px] text-emerald-400 font-semibold">${tradeLabel} • <span class="text-slate-400">${w.nationality}</span></div>
+                        <div class="mt-1 text-[10px] text-slate-400">Joining date: ${joiningDateLabel}</div>
                     </td>
                     <td class="px-6 py-4">
                         <div class="font-bold text-slate-200">${siteLabel}</div>
@@ -726,10 +770,93 @@
             document.getElementById('modalSubconId').innerText = worker.subcon_id || '--';
             document.getElementById('modalCivilId').innerText = worker.civil_id || '--';
             document.getElementById('modalSiteName').innerText = worker.current_site_id ? `${worker.current_site_id.site_name} (${worker.current_site_id.site_code || ''})` : 'Global Core';
+            const pendingAssignment = worker.employment_status === 'Pending Allocation';
+            document.getElementById('dehireModalTitle').textContent = pendingAssignment ? 'Resolve Pending Activation' : 'End Worker Assignment';
+            document.getElementById('dehireModalDescription').textContent = pendingAssignment
+                ? 'Resolve this legacy profile that is missing a joining date before issuing another Subcon ID for the same Civil ID.'
+                : 'Record the reason for ending this active site assignment.';
+            document.getElementById('dehireReasonLabel').textContent = pendingAssignment
+                ? 'Reason for resolving this profile *'
+                : 'Dehire / Demobilization Reason *';
+            document.getElementById('dehireReasonInput').placeholder = pendingAssignment
+                ? 'Why should this legacy profile be resolved?'
+                : 'Why is this worker leaving the site? This reason is required.';
+            document.getElementById('confirmDehireLabel').textContent = pendingAssignment
+                ? 'Confirm & Resolve Profile'
+                : 'Confirm & Dehire Worker';
             
             document.getElementById('dehireReasonInput').value = '';
             document.getElementById('dehireModal').classList.remove('hidden');
             document.getElementById('dehireReasonInput').focus();
+        }
+
+        function openAllocationModal(workerId) {
+            const worker = allWorkers.find(item => item._id === workerId);
+            if (!worker || worker.employment_status !== 'Pending Allocation') return;
+
+            activeAllocationWorkerId = workerId;
+            document.getElementById('allocationWorkerName').textContent = worker.employee_name || '--';
+            document.getElementById('allocationSubconId').textContent = worker.subcon_id || '--';
+            document.getElementById('allocationSiteName').textContent = worker.current_site_id
+                ? `${worker.current_site_id.site_name} (${worker.current_site_id.site_code || ''})`
+                : 'No site assigned';
+            document.getElementById('allocationAccommodation').textContent = worker.accommodation_type || '--';
+            const joiningInput = document.getElementById('allocationJoiningDate');
+            const joiningDate = worker.joining_date ? new Date(worker.joining_date) : null;
+            const hasJoiningDate = joiningDate && !Number.isNaN(joiningDate.getTime());
+            joiningInput.value = hasJoiningDate ? joiningDate.toISOString().slice(0, 10) : '';
+            joiningInput.readOnly = Boolean(hasJoiningDate);
+            document.getElementById('allocationJoiningDateHelp').textContent = hasJoiningDate
+                ? 'This date was set by Head Office and cannot be changed here. Saving activates this legacy profile.'
+                : 'This is a legacy profile without a joining date. Enter the agreed date to activate it.';
+            document.getElementById('allocationModal').classList.remove('hidden');
+        }
+
+        function closeAllocationModal() {
+            activeAllocationWorkerId = null;
+            document.getElementById('allocationModal').classList.add('hidden');
+        }
+
+        async function submitSiteAllocation() {
+            const worker = allWorkers.find(item => item._id === activeAllocationWorkerId);
+            if (!worker) return;
+            if (!worker.mobilization_request_id) {
+                showAlert('This profile is not linked to an application. Contact an administrator to record its joining date.', 'error');
+                return;
+            }
+
+            const joiningDate = document.getElementById('allocationJoiningDate').value;
+            if (!joiningDate) {
+                showAlert('Enter the joining date before activating this legacy profile.', 'error');
+                return;
+            }
+
+            const button = document.getElementById('completeAllocationBtn');
+            button.disabled = true;
+            button.textContent = 'Activating employee...';
+            try {
+                const response = await fetch('/admin-review/site-allocation', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        requestId: worker.mobilization_request_id,
+                        joining_date: joiningDate
+                    })
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || "We couldn't activate this employee profile.");
+                closeAllocationModal();
+                showAlert(data.message || 'The employee is now Active.', 'success');
+                await loadActiveWorkers();
+            } catch (error) {
+                showAlert(error.message || "We couldn't activate this employee profile.", 'error');
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Activate Employee';
+            }
         }
 
         function closeDehireModal() {
@@ -776,7 +903,11 @@
                 showAlert(err.message, 'error');
             } finally {
                 confirmBtn.disabled = false;
-                confirmBtn.innerHTML = `<span>Confirm & Dehire Worker</span>`;
+                const worker = allWorkers.find(item => item._id === activeDehireWorkerId);
+                const label = worker && worker.employment_status === 'Pending Allocation'
+                    ? 'Confirm & Resolve Profile'
+                    : 'Confirm & Dehire Worker';
+                confirmBtn.innerHTML = `<span>${label}</span>`;
             }
         }
 
@@ -793,7 +924,7 @@
 
             const logs = worker.history || [];
             if (logs.length === 0 && !worker.dehire_reason) {
-                container.innerHTML = `<div class="text-xs text-slate-500 italic p-4 text-center">No audit event entries found for this record.</div>`;
+                container.innerHTML = `<div class="text-xs text-slate-500 italic p-4 text-center">No activity has been recorded for this worker yet.</div>`;
             } else {
                 if (worker.dehire_reason) {
                     const dehireBanner = document.createElement('div');
@@ -812,12 +943,14 @@
                 [...logs].reverse().forEach(log => {
                     const div = document.createElement('div');
                     div.className = "bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs space-y-1";
+                    const eventType = window.SASUserMessages.formatHistoryAction(log.event_type || log.action || 'Update');
+                    const notes = window.SASUserMessages.formatHistoryNote(log.notes || 'No notes left.');
                     div.innerHTML = `
                         <div class="flex items-center justify-between">
-                            <span class="text-[10px] font-bold uppercase text-emerald-400">${log.event_type || log.action || 'Update'}</span>
+                            <span class="text-[10px] font-bold uppercase text-emerald-400">${window.SASUserMessages.escapeHtml(eventType)}</span>
                             <span class="text-[10px] text-slate-500 font-mono">${log.date || log.timestamp ? new Date(log.date || log.timestamp).toLocaleString('en-GB') : '--'}</span>
                         </div>
-                        <p class="text-slate-300">${log.notes || 'No notes left.'}</p>
+                        <p class="text-slate-300">${window.SASUserMessages.escapeHtml(notes)}</p>
                     `;
                     container.appendChild(div);
                 });

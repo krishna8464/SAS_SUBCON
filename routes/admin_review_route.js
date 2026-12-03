@@ -1,6 +1,9 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const MobilizationRequest = require("../models/mobilization_request");
+const SubcontractorEmployee = require("../models/subcontractor_employee");
+const Designation = require("../models/designation");
+const ReportTemplate = require("../models/report_template");
 const { 
     getPendingMedicRequests,
     getPendingHseRequests,
@@ -16,13 +19,8 @@ const {
 const { pushToBlacklist } = require("../controllers/blacklist_controller");
 const { authMiddleware } = require("../middleware/auth");
 const { authorizeRoles } = require("../middleware/role_access");
-const { uploadTimesheetPdfs, validatePdfMagicBytes } = require("../middleware/upload");
-const { uploadRateLimiter } = require("../middleware/rate_limiter");
-const {
-    exportTimesheetRows,
-    getTimesheetExtractorPage,
-    parseTimesheetPdfs
-} = require("../controllers/timesheet_extractor_controller");
+const { getWqtOutstandingCount } = require("../utils/report_metrics");
+const { getSlaThresholdHours } = require("../utils/sla_service");
 const { getReviewRoutingPage, updateReviewRouting } = require("../controllers/review_routing_controller");
 const {
     createAccessRole,
@@ -56,11 +54,10 @@ const REPORT_EXPORT_FIELDS = [
     { key: 'target_site', label: 'Target Site', value: request => request.target_site_id && request.target_site_id.site_name },
     { key: 'site_code', label: 'Site Code', value: request => request.target_site_id && request.target_site_id.site_code },
     { key: 'site_location', label: 'Site Location', value: request => request.target_site_id && request.target_site_id.location },
-    { key: 'supplier', label: 'Supplier', value: request => request.sub_company_id && request.sub_company_id.supplier_name },
-    { key: 'supplier_email', label: 'Supplier Email', value: request => request.sub_company_id && request.sub_company_id.contact_email },
-    { key: 'sponsor_company', label: 'Sponsor Company', value: request => request.sponsor_company },
+    { key: 'supplier', label: 'Contract / Hiring Company', value: request => request.sub_company_id && request.sub_company_id.supplier_name },
+    { key: 'supplier_email', label: 'Contract Company Email', value: request => request.sub_company_id && request.sub_company_id.contact_email },
+    { key: 'sponsor_company', label: 'Visa Sponsor Company', value: request => request.sponsor_company },
     { key: 'accommodation_type', label: 'Accommodation Type', value: request => request.accommodation_type },
-    { key: 'room_number', label: 'Room Number', value: request => request.room_number },
     { key: 'urgency', label: 'Urgency', value: request => request.urgency },
     { key: 'subcon_id', label: 'Subcon ID', value: request => request.subcon_id },
     { key: 'status', label: 'Overall Status', value: request => request.status },
@@ -70,8 +67,48 @@ const REPORT_EXPORT_FIELDS = [
     { key: 'medical_comment', label: 'Medical Comment', value: request => request.medical_comment },
     { key: 'hse_comment', label: 'HSE Comment', value: request => request.hse_comment },
     { key: 'joining_date', label: 'Joining Date', value: request => request.joining_date ? new Date(request.joining_date).toLocaleDateString('en-GB') : '' },
+    { key: 'current_stage', label: 'Current Stage', value: request => getReportCurrentStage(request) },
+    { key: 'current_stage_wait_hours', label: 'Current Stage Wait (hours)', value: request => getStageWaitHours(request) },
+    { key: 'site_review_hours', label: 'Site Review Time (hours)', value: request => getStageDurationHours(request, 'Site Reviews') },
+    { key: 'supplier_resubmission_hours', label: 'Supplier Resubmission Time (hours)', value: request => getStageDurationHours(request, 'Supplier Resubmission') },
+    { key: 'ho_approval_hours', label: 'HO Approval Time (hours)', value: request => getStageDurationHours(request, 'HO Approval') },
+    { key: 'site_allocation_hours', label: 'Legacy Activation Time (hours)', value: request => getStageDurationHours(request, 'Site Allocation') },
     { key: 'submitted_at', label: 'Submitted At', value: request => request.createdAt ? new Date(request.createdAt).toLocaleString('en-GB') : '' }
 ];
+
+function getReportCurrentStage(request) {
+    if (request.current_stage === "Site Allocation") return "Legacy employee activation";
+    if (request.current_stage) return request.current_stage;
+    if (request.status === 'Pending HO Approval') return 'HO Approval';
+    if (request.status === 'Approved' && request.room_number) return 'Active';
+    if (request.status === 'Approved' && request.subcon_id) return 'Site Allocation';
+    if (['Rejected', 'Cancelled'].includes(request.status)) return 'Closed';
+    if (['Resubmit', 'Resubmit Required'].includes(request.medical_status)
+        || ['Resubmit', 'Resubmit Required'].includes(request.hse_status)
+        || ['Resubmit', 'Resubmit Required'].includes(request.wqt_status)) return 'Supplier Resubmission';
+    return 'Site Reviews';
+}
+
+function getStageWaitHours(request, now = Date.now()) {
+    const startValue = request.stage_started_at || request.updatedAt || request.createdAt;
+    const start = startValue ? new Date(startValue).getTime() : NaN;
+    return Number.isFinite(start) ? Math.max(0, Math.floor((now - start) / 3600000)) : '';
+}
+
+function getStageDurationHours(request, stage, now = Date.now()) {
+    const entries = Array.isArray(request.stage_history) ? request.stage_history : [];
+    if (!entries.length) return request.current_stage === stage ? getStageWaitHours(request, now) : '';
+
+    const durationMs = entries.reduce((total, entry) => {
+        if (entry.stage !== stage) return total;
+        const start = new Date(entry.entered_at).getTime();
+        if (!Number.isFinite(start)) return total;
+        const isCurrent = request.current_stage === stage && !entry.exited_at;
+        const end = entry.exited_at ? new Date(entry.exited_at).getTime() : isCurrent ? now : start;
+        return total + Math.max(0, end - start);
+    }, 0);
+    return Math.floor(durationMs / 3600000);
+}
 
 function reportInputError(message) {
     const error = new Error(message);
@@ -125,6 +162,12 @@ function buildReportExportOptions(query) {
         filter.sub_company_id = supplierId;
     }
 
+    const designationId = readQueryString(query.designationId, 'Trade');
+    if (designationId) {
+        if (!mongoose.Types.ObjectId.isValid(designationId)) throw reportInputError('Choose a valid trade.');
+        filter.designation_id = designationId;
+    }
+
     const from = parseReportDate(query.from, 'Start date');
     const to = parseReportDate(query.to, 'End date');
     if (from && to && from > to) throw reportInputError('Start date must be on or before end date.');
@@ -176,12 +219,14 @@ function getReportFilters(query) {
     const status = safeValue(query.status);
     const siteId = safeValue(query.siteId);
     const supplierId = safeValue(query.supplierId);
+    const designationId = safeValue(query.designationId);
     const from = safeValue(query.from);
     const to = safeValue(query.to);
     return {
         status: REPORT_EXPORT_STATUSES.includes(status) ? status : 'all',
         siteId: mongoose.Types.ObjectId.isValid(siteId) ? siteId : '',
         supplierId: mongoose.Types.ObjectId.isValid(supplierId) ? supplierId : '',
+        designationId: mongoose.Types.ObjectId.isValid(designationId) ? designationId : '',
         from: isValidReportDate(from) ? from : '',
         to: isValidReportDate(to) ? to : ''
     };
@@ -195,6 +240,51 @@ function getScopedReportFilter(req, filter) {
             ? { sub_company_id: req.user.supplier_id || req.user.supplierId }
             : { _id: null };
     return Object.keys(filter).length ? { $and: [filter, scopeFilter] } : scopeFilter;
+}
+
+function getScopedEmployeeFilter(req, reportFilter = {}) {
+    const filters = [];
+    if (req.user.scopeType === "site" && req.user.site_id) filters.push({ current_site_id: req.user.site_id });
+    else if (req.user.scopeType === "supplier" && (req.user.supplier_id || req.user.supplierId)) {
+        filters.push({ supplier_id: req.user.supplier_id || req.user.supplierId });
+    } else if (req.user.scopeType !== "global") {
+        filters.push({ _id: null });
+    }
+    if (reportFilter.target_site_id) filters.push({ current_site_id: reportFilter.target_site_id });
+    if (reportFilter.sub_company_id) filters.push({ supplier_id: reportFilter.sub_company_id });
+    if (reportFilter.designation_id) filters.push({ designation_id: reportFilter.designation_id });
+    if (filters.length > 1) return { $and: filters };
+    return filters[0] || {};
+}
+
+function parseStoredExpiryDate(value) {
+    if (!value) return null;
+    if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+    const text = String(value).trim();
+    let match = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    match = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (match) return new Date(Date.UTC(Number(match[3]), Number(match[2]) - 1, Number(match[1])));
+    return null;
+}
+
+function buildAllocationExpirySummary(employees, today = new Date()) {
+    const startOfToday = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+    const nextThirtyDays = startOfToday + 30 * 24 * 60 * 60 * 1000;
+    const summary = { active: 0, pending_allocation: 0, civil_id_expired: 0, civil_id_due_30_days: 0 };
+
+    employees.forEach(employee => {
+        if (employee.employment_status === "Active") summary.active += 1;
+        if (employee.employment_status === "Pending Allocation") summary.pending_allocation += 1;
+        if (!["Active", "Pending Allocation"].includes(employee.employment_status)) return;
+        const expiry = parseStoredExpiryDate(employee.civil_expire);
+        if (!expiry) return;
+        const timestamp = Date.UTC(expiry.getUTCFullYear(), expiry.getUTCMonth(), expiry.getUTCDate());
+        if (timestamp < startOfToday) summary.civil_id_expired += 1;
+        else if (timestamp <= nextThirtyDays) summary.civil_id_due_30_days += 1;
+    });
+
+    return summary;
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -257,7 +347,7 @@ function buildReportStats(requests) {
         cancelled: requests.filter(r => r.status === 'Cancelled').length,
         medic_approved: requests.filter(r => r.medical_status === 'Approved').length,
         hse_approved: requests.filter(r => r.hse_status === 'Approved').length,
-        wqt_pending: requests.filter(r => r.wqt_status === 'Pending').length,
+        wqt_pending: getWqtOutstandingCount(requests),
         avgSlaHours,
         bySite,
         byNationality,
@@ -267,31 +357,77 @@ function buildReportStats(requests) {
 
 AdminReviewRoute.get("/report", authMiddleware, authorizeRoles(...REPORT_VIEW_ROLES), async (req, res) => {
     try {
-        const requests = await MobilizationRequest.find(getScopedReportFilter(req, {}))
+        const reportOptions = buildReportExportOptions({
+            status: req.query.status,
+            siteId: req.query.siteId,
+            supplierId: req.query.supplierId,
+            designationId: req.query.designationId,
+            from: req.query.from,
+            to: req.query.to
+        });
+        const allRequests = await MobilizationRequest.find(getScopedReportFilter(req, {}))
             .populate('designation_id', 'title risk_level')
             .populate('target_site_id', 'site_name site_code location')
             .populate('sub_company_id', 'supplier_name registration_number contact_email')
             .sort({ createdAt: -1 });
+        const requests = Object.keys(reportOptions.filter).length
+            ? await MobilizationRequest.find(getScopedReportFilter(req, reportOptions.filter))
+                .populate('designation_id', 'title risk_level')
+                .populate('target_site_id', 'site_name site_code location')
+                .populate('sub_company_id', 'supplier_name registration_number contact_email')
+                .sort({ createdAt: -1 })
+            : allRequests;
 
         const stats = buildReportStats(requests);
-        const reportSites = [...new Map(requests
+        const reportSites = [...new Map(allRequests
             .filter(request => request.target_site_id && request.target_site_id._id)
             .map(request => {
                 const site = request.target_site_id;
                 return [String(site._id), { id: String(site._id), label: `${site.site_name || 'Unnamed site'}${site.site_code ? ` (${site.site_code})` : ''}` }];
             })).values()].sort((a, b) => a.label.localeCompare(b.label));
-        const reportSuppliers = [...new Map(requests
+        const reportSuppliers = [...new Map(allRequests
             .filter(request => request.sub_company_id && request.sub_company_id._id)
             .map(request => {
                 const supplier = request.sub_company_id;
                 return [String(supplier._id), { id: String(supplier._id), label: supplier.supplier_name || 'Unnamed supplier' }];
             })).values()].sort((a, b) => a.label.localeCompare(b.label));
+        const reportDesignations = await Designation.find({ status: { $ne: "Inactive" } })
+            .select("_id title")
+            .sort({ title: 1 })
+            .lean();
+        const reportTemplates = await ReportTemplate.find({ owner_user_id: req.user.id })
+            .select("_id name filters fields")
+            .sort({ name: 1 })
+            .lean();
+        const workforce = await SubcontractorEmployee.find(getScopedEmployeeFilter(req, reportOptions.filter))
+            .select("employment_status civil_expire")
+            .lean();
+        const slaThresholdHours = getSlaThresholdHours();
+        const reportRows = requests.map(request => {
+            const row = typeof request.toObject === "function" ? request.toObject() : { ...request };
+            row.report_current_stage = getReportCurrentStage(request);
+            row.report_stage_wait_hours = getStageWaitHours(request);
+            row.report_sla_overdue = row.report_stage_wait_hours !== ""
+                && row.report_stage_wait_hours >= slaThresholdHours
+                && !["Active", "Closed"].includes(row.report_current_stage);
+            row.report_stage_durations = {
+                siteReviews: getStageDurationHours(request, "Site Reviews"),
+                supplierResubmission: getStageDurationHours(request, "Supplier Resubmission"),
+                hoApproval: getStageDurationHours(request, "HO Approval"),
+                siteAllocation: getStageDurationHours(request, "Site Allocation")
+            };
+            return row;
+        });
 
         res.render('admin_report', {
-            requests,
+            requests: reportRows,
             stats,
+            slaThresholdHours,
+            allocationExpiryStats: buildAllocationExpirySummary(workforce),
             reportSites,
             reportSuppliers,
+            reportDesignations,
+            reportTemplates,
             reportFilters: getReportFilters(req.query),
             exportStatuses: REPORT_EXPORT_STATUSES,
             exportFields: REPORT_EXPORT_FIELDS.map(({ key, label }) => ({ key, label })),
@@ -302,10 +438,72 @@ AdminReviewRoute.get("/report", authMiddleware, authorizeRoles(...REPORT_VIEW_RO
             }
         });
     } catch (error) {
+        if (error && error.statusCode === 400) {
+            return res.status(400).render('not_available', {
+                message: error.message,
+                redirectUrl: '/admin-review/report'
+            });
+        }
+        console.error("Admin report load failed:", error);
         res.status(500).render('not_available', {
             message: 'Unable to load the admin report. Please try again.',
             redirectUrl: '/user/dashboard-view'
         });
+    }
+});
+
+AdminReviewRoute.get("/report/templates", authMiddleware, authorizeRoles(...REPORT_VIEW_ROLES), async (req, res) => {
+    try {
+        const templates = await ReportTemplate.find({ owner_user_id: req.user.id })
+            .select("_id name filters fields")
+            .sort({ name: 1 })
+            .lean();
+        return res.status(200).json({ templates });
+    } catch (error) {
+        console.error("Report template lookup failed:", error.name || "UnknownError");
+        return res.status(500).json({ message: "Unable to load saved report templates." });
+    }
+});
+
+AdminReviewRoute.post("/report/templates", authMiddleware, authorizeRoles(...REPORT_VIEW_ROLES), async (req, res) => {
+    try {
+        const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+        if (!name || name.length > 60) {
+            return res.status(400).json({ message: "Enter a template name between 1 and 60 characters." });
+        }
+        const { fields } = buildReportExportOptions({ ...req.body, selectionMode: "custom" });
+        const template = await ReportTemplate.findOneAndUpdate(
+            { owner_user_id: req.user.id, name },
+            {
+                $set: {
+                    filters: getReportFilters(req.body),
+                    fields: fields.map(field => field.key)
+                }
+            },
+            { returnDocument: "after", upsert: true, runValidators: true, setDefaultsOnInsert: true }
+        ).select("_id name filters fields");
+        return res.status(201).json({ message: "Report template saved.", template });
+    } catch (error) {
+        if (error && error.statusCode === 400) return res.status(400).json({ message: error.message });
+        console.error("Report template save failed:", error.name || "UnknownError");
+        return res.status(500).json({ message: "Unable to save this report template." });
+    }
+});
+
+AdminReviewRoute.delete("/report/templates/:id", authMiddleware, authorizeRoles(...REPORT_VIEW_ROLES), async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({ message: "Choose a valid report template." });
+        }
+        const deleted = await ReportTemplate.findOneAndDelete({
+            _id: req.params.id,
+            owner_user_id: req.user.id
+        });
+        if (!deleted) return res.status(404).json({ message: "Saved report template not found." });
+        return res.status(200).json({ message: "Report template deleted." });
+    } catch (error) {
+        console.error("Report template delete failed:", error.name || "UnknownError");
+        return res.status(500).json({ message: "Unable to delete this report template." });
     }
 });
 
@@ -337,9 +535,6 @@ AdminReviewRoute.get("/report/export-csv", authMiddleware, authorizeRoles(...REP
 
 AdminReviewRoute.get("/review-routing", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), getReviewRoutingPage);
 AdminReviewRoute.put("/review-routing/:targetSiteId", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), updateReviewRouting);
-AdminReviewRoute.get("/timesheet-extractor", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), getTimesheetExtractorPage);
-AdminReviewRoute.post("/timesheet-extractor/parse", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), uploadRateLimiter, uploadTimesheetPdfs, validatePdfMagicBytes, parseTimesheetPdfs);
-AdminReviewRoute.post("/timesheet-extractor/export", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), exportTimesheetRows);
 AdminReviewRoute.get("/access-control", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), getAccessControlPage);
 AdminReviewRoute.get("/access-control/data", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), getAccessControlData);
 AdminReviewRoute.get("/access-control/permissions", authMiddleware, authorizeRoles('DEVELOPER', 'ERP_TEAM'), getAccessControlPermissions);
@@ -381,7 +576,7 @@ AdminReviewRoute.put("/ho-clearance", authMiddleware, authorizeRoles('HO', 'ERP_
 AdminReviewRoute.get("/generate-subcon-id/:id", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), generateSubconId);
 
 // ACTIVE DEPLOYMENT / CIVIL ID CONFLICT CHECK: Warn if Civil ID active at another site
-AdminReviewRoute.get("/check-active-deployment/:id", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER', 'SITE_MEDIC', 'SITE_HSE'), checkCivilIdActiveDeployment);
+AdminReviewRoute.get("/check-active-deployment/:id", authMiddleware, authorizeRoles('HO', 'ERP_TEAM', 'DEVELOPER'), checkCivilIdActiveDeployment);
 
 // TIER 4: Site Admin Lodging Room Assignment & DOJ Schedule Sync
 AdminReviewRoute.put("/site-allocation", authMiddleware, authorizeRoles('SITE_MANAGER', 'HO', 'ERP_TEAM', 'DEVELOPER'), allocateSiteAccommodation);
@@ -395,5 +590,9 @@ module.exports = {
     REPORT_VIEW_ROLES,
     buildReportExportOptions,
     buildReportCsv,
+    buildAllocationExpirySummary,
+    getReportCurrentStage,
+    getStageDurationHours,
+    getStageWaitHours,
     REPORT_EXPORT_FIELDS
 };

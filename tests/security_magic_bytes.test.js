@@ -46,7 +46,7 @@ describe("File Signature (Magic Bytes) Security Suite", () => {
                 expect(code).toBe(400);
                 return {
                     json: function (data) {
-                        expect(data.message).toMatch(/File signature verification failed/);
+                        expect(data.message).toMatch(/valid PDF/);
                         // File must be deleted immediately from disk
                         expect(fs.existsSync(spoofedPdfPath)).toBe(false);
                         done();
@@ -77,7 +77,7 @@ describe("File Signature (Magic Bytes) Security Suite", () => {
                 expect(code).toBe(400);
                 return {
                     json: function (data) {
-                        expect(data.message).toMatch(/File signature verification failed/);
+                        expect(data.message).toMatch(/valid PDF/);
                         done();
                     }
                 };
@@ -113,7 +113,7 @@ describe("File Signature (Magic Bytes) Security Suite", () => {
                 expect(code).toBe(400);
                 return {
                     json: function (data) {
-                        expect(data.message).toMatch(/File signature verification failed/);
+                        expect(data.message).toMatch(/valid Excel workbook/);
                         done();
                     }
                 };

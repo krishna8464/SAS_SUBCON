@@ -250,7 +250,7 @@ const updateSupplierId = async (req, res) => {
         const updatedUser = await User.findByIdAndUpdate(
             new mongoose.Types.ObjectId(userId.trim()),
             { $set: { supplier_id: new mongoose.Types.ObjectId(supplierId.trim()) } },
-            { new: true }
+            { returnDocument: "after" }
         );
         if (!updatedUser) return res.status(404).json({ message: "Target user account not found in system directories." });
 

@@ -5,7 +5,7 @@ jest.mock("../services/access_control_service", () => ({
 }));
 
 const { resolveAccessContext } = require("../services/access_control_service");
-const { authorizePagePermission, authorizeRoles, getRoutePermission } = require("../middleware/role_access");
+const { authorizePagePermission, authorizeAnyPagePermission, getRoutePermission } = require("../middleware/role_access");
 
 function makeRequest() {
     return {
@@ -22,7 +22,8 @@ function makeResponse() {
     const response = {
         status: jest.fn(),
         json: jest.fn(),
-        render: jest.fn()
+        render: jest.fn(),
+        locals: {}
     };
     response.status.mockReturnValue(response);
     return response;
@@ -91,39 +92,37 @@ describe("page permission middleware", () => {
         expect(req.user.role).toBe("CUSTOM_REVIEWER");
     });
 
-    it("maps Express route metadata to a registered permission", () => {
-        expect(getRoutePermission(makeRequest())).toEqual(["reports", "view"]);
-    });
-
-    it("maps extractor uploads and exports to their separate page actions", () => {
-        const req = makeRequest();
-        req.route.path = "/timesheet-extractor/parse";
-        req.method = "POST";
-        expect(getRoutePermission(req)).toEqual(["timesheet-extractor", "create"]);
-        req.route.path = "/timesheet-extractor/export";
-        expect(getRoutePermission(req)).toEqual(["timesheet-extractor", "edit"]);
-    });
-
-    it("allows a custom user with the assigned create permission to upload timesheets", async () => {
+    it("allows a custom mobilization creator to load site and designation dropdown data", async () => {
         resolveAccessContext.mockResolvedValue({
-            user: { name: "Timesheet User", role: "CUSTOM_TIMESHEET", status: "Active" },
-            role: "CUSTOM_TIMESHEET",
-            scopeType: "global",
+            user: { name: "YBL Admin", role: "YBL_ADMIN", status: "Active" },
+            role: "YBL_ADMIN",
+            scopeType: "site",
             isCustomRole: true,
             roleConfigured: true,
             userOverrides: {},
-            permissions: { "timesheet-extractor": ["view", "create"] }
+            permissions: { mobilization: ["create"] }
         });
         const req = makeRequest();
-        req.route.path = "/timesheet-extractor/parse";
-        req.baseUrl = "/admin-review";
-        req.method = "POST";
         const res = makeResponse();
         const next = jest.fn();
 
-        await authorizeRoles("DEVELOPER", "ERP_TEAM")(req, res, next);
+        await authorizeAnyPagePermission(
+            ["site-management", "mobilization"],
+            ["view", "create"]
+        )(req, res, next);
 
         expect(next).toHaveBeenCalledTimes(1);
-        expect(req.user.role).toBe("CUSTOM_TIMESHEET");
+        expect(req.user.role).toBe("YBL_ADMIN");
     });
+
+    it("maps Express route metadata to a registered permission", () => {
+        expect(getRoutePermission(makeRequest())).toEqual(["reports", "view"]);
+        expect(getRoutePermission({
+            ...makeRequest(),
+            route: { path: "/add-worker" },
+            baseUrl: "/mobilization",
+            method: "GET"
+        })).toEqual(["mobilization", "create"]);
+    });
+
 });

@@ -87,7 +87,7 @@ const updateDesignation = async (req, res) => {
         const updatedDesignation = await Designation.findByIdAndUpdate(
             currentId,
             { $set: updateFields },
-            { new: true, runValidators: true }
+            { returnDocument: "after", runValidators: true }
         );
 
         if (!updatedDesignation) {

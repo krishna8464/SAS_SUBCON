@@ -6,9 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SAS_SUBCON - HSE Compliance Command Deck</title>
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
-    <script src="/js/auth_guard.js?v=4"></script>
-    <!-- Tailwind CSS Runtime CDN Engine Wrapper -->
-    <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css?v=5"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script>
+    <link rel="stylesheet" href="/css/theme.css?v=12">
+    <link rel="stylesheet" href="/css/company_brand.css">
+    <script src="/js/auth_guard.js?v=10"></script>
+    <script src="/js/user_messages.js"></script>
+    <script src="/js/professional_ui.js"></script>
+    <script src="/js/theme_manager.js"></script>
+    <script defer src="/js/company_brand.js"></script>
 </head>
 <%
     const reviewActions = (pagePermissions && pagePermissions['hse-review']) || [];
@@ -148,6 +152,27 @@
                         </div>
                     </div>
 
+                    <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800/80 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[10px] uppercase tracking-[0.2em] text-cyan-300 font-black">Document history</span>
+                            <span class="text-[9px] text-slate-500">Previous and latest</span>
+                        </div>
+                        <div id="drawerDocumentHistory" class="space-y-2 max-h-56 overflow-y-auto">
+                            <p class="text-xs text-slate-500 italic">Select a worker to view document history.</p>
+                        </div>
+                    </div>
+
+                    <!-- APPLICATION ACTIVITY -->
+                    <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800/80 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">Application Activity</span>
+                            <span class="text-[9px] text-slate-500">Latest updates first</span>
+                        </div>
+                        <div id="drawerApplicationActivity" class="space-y-2 max-h-48 overflow-y-auto">
+                            <p class="text-xs text-slate-500 italic">Select a worker to view activity.</p>
+                        </div>
+                    </div>
+
                     <!-- QUICK RESUBMIT REASON CHIPS (HSE SPECIFIC) -->
                     <div class="space-y-2 <%= canEditReview ? '' : 'hidden' %>">
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
@@ -226,7 +251,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                     <nav class="flex flex-wrap items-center gap-2">
                         <a data-nav="medic" href="/admin-review/medic-deck" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition">Clinic Deck</a>
-                        <a data-nav="hse" href="/admin-review/hse-deck" class="bg-emerald-600/20 text-emerald-300 text-xs font-bold px-3 py-2 rounded-xl border border-emerald-500/30 transition">HSE Deck</a>
+                        <a data-nav="hse" href="/admin-review/hse-deck" aria-current="page" class="bg-emerald-600/20 text-emerald-300 text-xs font-bold px-3 py-2 rounded-xl border border-emerald-500/30 transition">HSE Deck</a>
                         <a data-nav="users" href="/user/manage-users" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition">Users</a>
                         <a data-nav="sites" href="/site/manage-sites" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition">Sites</a>
                         <a data-nav="suppliers" href="/supplier/manage-suppliers" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition">Suppliers</a>
@@ -269,10 +294,25 @@
                         <button type="button" id="urgCriticalBtn" onclick="setUrgencyTabFilter('Critical Emergency')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200 border-none">🔥 Critical</button>
                     </div>
 
+                    <label class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Sort by
+                        <select id="reviewSortOrder" onchange="setReviewSortOrder(this.value)" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs normal-case text-white">
+                            <option value="priority">Urgency + oldest</option>
+                            <option value="sla">SLA breach first</option>
+                            <option value="oldest">Longest waiting</option>
+                            <option value="newest">Newest first</option>
+                        </select>
+                    </label>
+
                     <div class="text-xs text-slate-400 font-semibold bg-slate-900 px-3 py-2 rounded-lg border border-slate-800 tracking-wide shrink-0" style="display: block !important; margin: 0 !important;">
                         Records Displayed: <span id="recordCount" class="text-emerald-400 font-black">0</span>
                     </div>
                 </div>
+            </div>
+
+            <div id="overdueReviewNotice" class="hidden rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 flex flex-wrap items-center justify-between gap-3" role="status">
+                <p id="overdueReviewNoticeText" class="text-xs font-bold text-rose-200">Overdue reviews need attention.</p>
+                <button type="button" onclick="setReviewSortOrder('sla')" class="rounded-lg bg-rose-600 px-3 py-2 text-[10px] font-bold uppercase text-white hover:bg-rose-500">Prioritize overdue</button>
             </div>
 
             <!-- ⚡ BATCH CLEARANCE TOOLBAR (Shown when checkboxes are selected) -->
@@ -350,8 +390,10 @@
         };
 
         let pendingMobilizationsDataset = [];
+        let reviewSlaThresholdHours = 24;
         let currentHseTabFilter = 'Pending';
         let selectedUrgencyFilter = 'ALL';
+        let reviewSortOrder = 'priority';
         let selectedWorkerIds = new Set();
         let activeDrawerRequest = null;
         let activeDrawerDocType = 'hse';
@@ -387,6 +429,7 @@
                 if (!res.ok) throw new Error(data.message);
                 
                 pendingMobilizationsDataset = data.requests || [];
+                reviewSlaThresholdHours = Number(data.slaThresholdHours) || 24;
                 selectedWorkerIds.clear();
                 updateBatchToolbar();
                 applyHseFilters();
@@ -396,24 +439,80 @@
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         // SLA CALCULATION ENGINE: HOURS PENDING SINCE SUBMISSION
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-        function computeHoursPending(createdAt) {
-            if (!createdAt) return 0;
-            const created = new Date(createdAt).getTime();
+        function computeHoursPending(requestOrDate) {
+            if (requestOrDate && typeof requestOrDate.stage_wait_hours === 'number') {
+                return Math.max(0, requestOrDate.stage_wait_hours);
+            }
+            const startValue = requestOrDate && requestOrDate.stage_started_at
+                || requestOrDate && requestOrDate.createdAt
+                || requestOrDate;
+            if (!startValue) return 0;
+            const created = new Date(startValue).getTime();
+            if (Number.isNaN(created)) return 0;
             const now = Date.now();
             return Math.max(0, Math.floor((now - created) / (1000 * 60 * 60)));
         }
 
-        function buildSlaBadge(createdAt, urgency) {
-            const hours = computeHoursPending(createdAt);
-            const isCritical = urgency === 'Critical Emergency';
+        function buildSlaBadge(request) {
+            const hours = computeHoursPending(request);
+            const isCritical = request.urgency === 'Critical Emergency';
 
-            if (hours < 24 && !isCritical) {
-                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" title="${hours} hours pending (Within 24h SLA target)">⏱️ ${hours}h SLA OK</span>`;
-            } else if (hours < 48 && !isCritical) {
-                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20" title="${hours} hours pending (Approaching 48h SLA deadline)">⏳ ${hours}h Warning</span>`;
+            if (!request.sla_overdue && !isCritical && hours < reviewSlaThresholdHours * 0.75) {
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" title="${hours} hours in current stage (${reviewSlaThresholdHours}h SLA target)">⏱️ ${hours}h SLA OK</span>`;
+            } else if (!request.sla_overdue && !isCritical) {
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20" title="${hours} hours in current stage (${reviewSlaThresholdHours}h SLA target)">⏳ ${hours}h Warning</span>`;
             } else {
-                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-400 border border-rose-500/20 animate-pulse" title="${hours} hours pending (SLA Target Breached)">🚨 ${hours}h Breached</span>`;
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-400 border border-rose-500/20 animate-pulse" title="${hours} hours in current stage (SLA target ${reviewSlaThresholdHours}h)">🚨 ${hours}h Breached</span>`;
             }
+        }
+
+        function reviewUrgencyRank(request) {
+            if (request.urgency === 'Critical Emergency') return 0;
+            if (request.urgency === 'Urgent') return 1;
+            return 2;
+        }
+
+        function compareReviewRequests(first, second) {
+            const firstHours = computeHoursPending(first);
+            const secondHours = computeHoursPending(second);
+            if (reviewSortOrder === 'oldest') return secondHours - firstHours;
+            if (reviewSortOrder === 'newest') return firstHours - secondHours;
+            if (reviewSortOrder === 'sla') {
+                return Number(second.urgency === 'Critical Emergency' || second.sla_overdue || secondHours >= reviewSlaThresholdHours)
+                    - Number(first.urgency === 'Critical Emergency' || first.sla_overdue || firstHours >= reviewSlaThresholdHours)
+                    || secondHours - firstHours
+                    || reviewUrgencyRank(first) - reviewUrgencyRank(second);
+            }
+            return reviewUrgencyRank(first) - reviewUrgencyRank(second) || secondHours - firstHours;
+        }
+
+        function updateOverdueReviewNotice() {
+            const pending = pendingMobilizationsDataset.filter(request =>
+                (request.hse_status || 'Pending').trim() === 'Pending'
+            );
+            const overdueCount = pending.filter(request =>
+                request.sla_overdue || request.urgency === 'Critical Emergency'
+            ).length;
+            const notice = document.getElementById('overdueReviewNotice');
+            const text = document.getElementById('overdueReviewNoticeText');
+            if (notice) notice.classList.toggle('hidden', overdueCount === 0);
+            if (text) {
+                text.textContent = overdueCount === 1
+                    ? '1 HSE review has breached its SLA and needs attention.'
+                    : `${overdueCount} HSE reviews have breached their SLA and need attention.`;
+            }
+        }
+
+        function setReviewSortOrder(sortOrder) {
+            if (!['priority', 'sla', 'oldest', 'newest'].includes(sortOrder)) return;
+            reviewSortOrder = sortOrder;
+            const sortSelect = document.getElementById('reviewSortOrder');
+            if (sortSelect) sortSelect.value = sortOrder;
+            if (currentHseTabFilter !== 'Pending') {
+                setHseStatusTab('Pending');
+                return;
+            }
+            applyHseFilters();
         }
 
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -421,6 +520,7 @@
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         function applyHseFilters() {
             const searchVal = document.getElementById('searchInput').value.toLowerCase().trim();
+            updateOverdueReviewNotice();
             
             const filtered = pendingMobilizationsDataset.filter(req => {
                 const reviewStatus = (req.hse_status || "Pending").trim();
@@ -446,6 +546,7 @@
                 return tabMatch && urgencyMatch && searchMatch;
             });
 
+            filtered.sort(compareReviewRequests);
             renderHseGridTable(filtered);
         }
 
@@ -515,7 +616,7 @@
                 const tradeRole = req.designation_id ? (req.designation_id.title || 'General Workforce') : 'General Workforce';
                 const isWelder = req.designation_id && req.designation_id.title && /welder/i.test(req.designation_id.title);
 
-                const slaBadge = buildSlaBadge(req.createdAt, req.urgency);
+                const slaBadge = buildSlaBadge(req);
 
                 let wqtMarkup = '';
                 if (req.wqt_file_url) {
@@ -682,6 +783,15 @@
 
             activeDrawerRequest = req;
             activeDrawerDocType = docType;
+            window.SASUserMessages.renderHistory(
+                document.getElementById('drawerApplicationActivity'),
+                req.submission_history
+            );
+            window.SASUserMessages.renderDocumentHistory(
+                document.getElementById('drawerDocumentHistory'),
+                req,
+                (gate, fileUrl, versionLabel) => switchDrawerDocument(gate, fileUrl, versionLabel)
+            );
 
             // Populate Header Details
             document.getElementById('drawerWorkerName').textContent = req.employee_name || 'Worker Evaluation';
@@ -754,7 +864,7 @@
             activeDrawerRequest = null;
         }
 
-        function switchDrawerDocument(docType) {
+        function switchDrawerDocument(docType, urlOverride, versionLabel) {
             if (!activeDrawerRequest) return;
             activeDrawerDocType = docType;
 
@@ -782,6 +892,8 @@
                 targetUrl = activeDrawerRequest.wqt_file_url || '';
                 docLabel = 'Welder Qualification Test (WQT Card PDF)';
             }
+            if (urlOverride) targetUrl = urlOverride;
+            if (versionLabel) docLabel = `${docLabel} - ${versionLabel}`;
 
             document.getElementById('drawerDocLabel').innerHTML = `<span>🛡️</span> Viewing: ${docLabel}`;
 
@@ -905,6 +1017,7 @@
         window.addEventListener('DOMContentLoaded', () => {
             applyRoleSpecificLayout();
             fetchActiveHseReviewQueue();
+            setInterval(updateOverdueReviewNotice, 60000);
         });
     </script>
 </body>

@@ -9,6 +9,12 @@ const SubcontractorEmployeeSchema = new mongoose.Schema({
         unique: true,
         sparse: true
     },
+    mobilization_request_id: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "MobilizationRequest",
+        default: null,
+        index: true
+    },
     civil_id: {
         type: String,
         required: true,

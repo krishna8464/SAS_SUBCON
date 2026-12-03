@@ -35,9 +35,11 @@
       applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
     });
 
-    const headerNav = document.querySelector('header nav') || document.querySelector('header .flex.flex-wrap') || document.querySelector('header');
-    if (headerNav) {
-      headerNav.appendChild(button);
+    const headerTools = document.querySelector('header .sas-header-controls')
+      || document.querySelector('header .flex.flex-wrap')
+      || document.querySelector('header');
+    if (headerTools) {
+      headerTools.appendChild(button);
     } else {
       document.body.appendChild(button);
     }

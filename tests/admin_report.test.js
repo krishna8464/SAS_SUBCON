@@ -1,6 +1,12 @@
 const ejs = require("ejs");
 const path = require("path");
-const { buildReportExportOptions, buildReportCsv, REPORT_EXPORT_FIELDS } = require("../routes/admin_review_route");
+const {
+    buildReportExportOptions,
+    buildReportCsv,
+    buildAllocationExpirySummary,
+    getStageDurationHours,
+    REPORT_EXPORT_FIELDS
+} = require("../routes/admin_review_route");
 
 const sampleSiteId = "64a1b2c3d4e5f67890123456";
 const sampleSupplierId = "64a1b2c3d4e5f67890123457";
@@ -27,7 +33,10 @@ describe("Admin report", () => {
             requests: [],
             reportSites: [{ id: sampleSiteId, label: "Site A" }],
             reportSuppliers: [{ id: sampleSupplierId, label: "Supplier A" }],
-            reportFilters: { status: "all", siteId: "", supplierId: "", from: "", to: "" },
+            reportDesignations: [],
+            reportTemplates: [],
+            allocationExpiryStats: { active: 0, pending_allocation: 0, civil_id_expired: 0, civil_id_due_30_days: 0 },
+            reportFilters: { status: "all", siteId: "", supplierId: "", designationId: "", from: "", to: "" },
             exportStatuses: ["Approved", "Rejected"],
             exportFields: [{ key: "employee_name", label: "Employee Name" }]
         });
@@ -39,11 +48,12 @@ describe("Admin report", () => {
         expect(html).toContain('id="reportPageSize"');
     });
 
-    it("builds validated approved, supplier, site, and date filters with selected fields", () => {
+    it("builds validated status, supplier, site, trade, and date filters with selected fields", () => {
         const options = buildReportExportOptions({
             status: "Approved",
             siteId: sampleSiteId,
             supplierId: sampleSupplierId,
+            designationId: sampleSupplierId,
             from: "2026-03-01",
             to: "2026-03-02",
             selectionMode: "custom",
@@ -53,7 +63,8 @@ describe("Admin report", () => {
         expect(options.filter).toMatchObject({
             status: "Approved",
             target_site_id: sampleSiteId,
-            sub_company_id: sampleSupplierId
+            sub_company_id: sampleSupplierId,
+            designation_id: sampleSupplierId
         });
         expect(options.filter.createdAt.$gte.toISOString()).toBe("2026-03-01T00:00:00.000Z");
         expect(options.filter.createdAt.$lt.toISOString()).toBe("2026-03-03T00:00:00.000Z");
@@ -77,5 +88,33 @@ describe("Admin report", () => {
 
         expect(csv).toContain("Employee Name");
         expect(csv).toContain("\"'=SUM(1,2)\"");
+    });
+
+    it("summarizes allocation and Civil ID expiry for active workforce only", () => {
+        const summary = buildAllocationExpirySummary([
+            { employment_status: "Active", civil_expire: "2025-12-31" },
+            { employment_status: "Pending Allocation", civil_expire: "31/01/2026" },
+            { employment_status: "Active", civil_expire: "2026-02-01" },
+            { employment_status: "Inactive", civil_expire: "2025-01-01" }
+        ], new Date("2026-01-01T00:00:00.000Z"));
+
+        expect(summary).toEqual({
+            active: 2,
+            pending_allocation: 1,
+            civil_id_expired: 1,
+            civil_id_due_30_days: 1
+        });
+    });
+
+    it("reports time spent in each recorded workflow stage", () => {
+        const hours = getStageDurationHours({
+            current_stage: "HO Approval",
+            stage_history: [
+                { stage: "Site Reviews", entered_at: "2026-01-01T00:00:00Z", exited_at: "2026-01-01T10:00:00Z" },
+                { stage: "HO Approval", entered_at: "2026-01-01T10:00:00Z", exited_at: null }
+            ]
+        }, "Site Reviews", new Date("2026-01-02T10:00:00Z").getTime());
+
+        expect(hours).toBe(10);
     });
 });

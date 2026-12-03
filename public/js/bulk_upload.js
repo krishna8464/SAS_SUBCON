@@ -72,6 +72,13 @@ async function parseBulkExcel() {
         if (typeof showAlert === 'function') showAlert('Please select an Excel file first.', 'error');
         return;
     }
+    if (fileInput.files[0].size > 10 * 1024 * 1024) {
+        if (typeof showAlert === 'function') showAlert('The spreadsheet is larger than 10 MB. Please choose a smaller .xlsx file and try again.', 'error');
+        fileInput.value = '';
+        const parseButton = document.getElementById('btnParseExcel');
+        if (parseButton) parseButton.disabled = true;
+        return;
+    }
     const btn = document.getElementById('btnParseExcel');
     if (btn) {
         btn.disabled = true;
@@ -200,7 +207,80 @@ function renderBulkChecklist(rows) {
     });
 
     tbody.querySelectorAll('input[type="file"]').forEach(input => input.addEventListener('change', handleBulkFileSelect));
+    updateBulkErrorReportButton();
     updateSubmitAllButton();
+}
+
+function getBulkValidationErrors() {
+    return (bulkParsedData || []).map((row, index) => {
+        const issues = [...(row.issues || [])];
+        const files = bulkUploadedFiles.get(index) || { medical: null, hse: null, wqt: null };
+        const isWelder = row.is_welder === true || row.isWelder === true
+            || (row.designation_title && /welder/i.test(row.designation_title));
+        if (!files.medical) issues.push('Missing Medical PDF');
+        if (!files.hse) issues.push('Missing HSE PDF');
+        if (isWelder && !files.wqt) issues.push('Missing WQT PDF');
+        return { row, issues };
+    }).filter(item => item.issues.length || item.row.valid === false);
+}
+
+function updateBulkErrorReportButton() {
+    const button = document.getElementById('btnDownloadBulkErrors');
+    if (!button) return;
+    const errors = getBulkValidationErrors();
+    button.classList.toggle('hidden', errors.length === 0);
+    button.textContent = `Download error report (${errors.length})`;
+}
+
+function refreshBulkWorkbookDuplicates() {
+    const firstRows = new Map();
+    (bulkParsedData || []).forEach((row, index) => {
+        row.issues = (row.issues || []).filter(issue => !String(issue).startsWith('Duplicate Civil ID in this workbook'));
+        const normalizedCivilId = String(row.civil_id || '').trim().replace(/[\s-]/g, '');
+        if (!normalizedCivilId) return;
+        if (firstRows.has(normalizedCivilId)) {
+            row.issues.push(`Duplicate Civil ID in this workbook (row ${firstRows.get(normalizedCivilId)})`);
+        } else {
+            firstRows.set(normalizedCivilId, row.rowNumber || index + 2);
+        }
+        row.valid = row.issues.length === 0;
+        row.error = row.issues.length ? row.issues.join('; ') : undefined;
+    });
+}
+
+function downloadBulkErrorReport() {
+    const errors = getBulkValidationErrors();
+    if (!errors.length) {
+        if (typeof showAlert === 'function') showAlert('There are no validation errors to download.', 'info');
+        return;
+    }
+
+    const escapeCsv = value => {
+        const raw = String(value === undefined || value === null ? '' : value);
+        const safe = /^[\u0000-\u0020]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
+        return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+    };
+    const rows = [
+        ['Excel Row', 'Civil ID', 'Worker Name', 'Trade', 'Site', 'Validation Errors'],
+        ...errors.map(({ row, issues }) => [
+            row.rowNumber || '',
+            row.civil_id || '',
+            row.employee_name || '',
+            row.designation_title || '',
+            row.site_code || '',
+            (issues.length ? issues : [row.error || 'Invalid row']).join('; ')
+        ])
+    ];
+    const csv = '\uFEFF' + rows.map(row => row.map(escapeCsv).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `SAS_Bulk_Import_Errors_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
 }
 
 function handleBulkFileSelect(e) {
@@ -216,7 +296,7 @@ function handleBulkFileSelect(e) {
         return;
     }
     if (file.size > 5 * 1024 * 1024) {
-        if (typeof showAlert === 'function') showAlert('File size must be under 5 MB.', 'error');
+        if (typeof showAlert === 'function') showAlert('This PDF is larger than 5 MB. Please choose a smaller file and try again.', 'error');
         e.target.value = '';
         return;
     }
@@ -466,7 +546,7 @@ function closeBulkEditModal() {
     bulkEditingRowIndex = -1;
 }
 
-function saveBulkRowEdit() {
+async function saveBulkRowEdit() {
     if (bulkEditingRowIndex < 0 || !bulkParsedData || !bulkParsedData[bulkEditingRowIndex]) return;
     const row = bulkParsedData[bulkEditingRowIndex];
 
@@ -516,10 +596,35 @@ function saveBulkRowEdit() {
         issues.push('Civil ID expiry date is in the past');
     }
 
+    try {
+        const response = await fetch('/mobilization/bulk-check-civil-ids', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + getAuthToken()
+            },
+            body: JSON.stringify({
+                rows: bulkParsedData.map(item => ({
+                    rowNumber: item.rowNumber,
+                    civil_id: item.civil_id
+                }))
+            })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Civil ID validation failed.');
+        const rowResult = (data.results || []).find(item => Number(item.rowNumber) === Number(row.rowNumber));
+        row.civil_id_issues = rowResult ? rowResult.issues || [] : ['Civil ID validation did not return this row.'];
+        issues.push(...row.civil_id_issues);
+    } catch (error) {
+        row.civil_id_issues = [`Civil ID could not be rechecked: ${error.message || 'retry validation'}`];
+        issues.push(...row.civil_id_issues);
+    }
+
     row.issues = issues;
     row.valid = issues.length === 0;
     row.error = issues.length > 0 ? issues.join('; ') : undefined;
 
+    refreshBulkWorkbookDuplicates();
     renderBulkChecklist(bulkParsedData);
     closeBulkEditModal();
 

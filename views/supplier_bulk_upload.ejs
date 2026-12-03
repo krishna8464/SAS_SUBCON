@@ -7,12 +7,12 @@
     <title>SAS_SUBCON - Bulk Worker Excel Upload</title>
     <link rel="stylesheet" href="/css/style.css">
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
-    <script src="/js/auth_guard.js?v=4"></script>
-    <script src="/js/professional_ui.js"></script>
-    <link rel="stylesheet" href="/css/theme.css?v=5">
+    <link rel="stylesheet" href="/css/theme.css?v=12">
     <link rel="stylesheet" href="/css/company_brand.css">
+    <script src="/js/auth_guard.js?v=10"></script>
+    <script src="/js/professional_ui.js"></script>
     <script src="/js/theme_manager.js"></script>
-    <script src="/js/company_brand.js"></script>
+    <script defer src="/js/company_brand.js"></script>
     <script src="/js/bulk_upload.js"></script>
 </head>
 <body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0">
@@ -104,6 +104,7 @@
                     <p class="text-xs text-slate-400 max-w-xl mx-auto mt-2">
                         Fill in worker records into the template. Don't worry if your trade titles or site names are slightly different — our smart matcher will identify them, and you can edit or pick from dropdowns in Step 2.
                     </p>
+                    <p class="mt-2 text-xs text-slate-500">Excel spreadsheets must be 10 MB or smaller. Each PDF must be 5 MB or smaller.</p>
                     <div class="mt-6 max-w-md mx-auto relative">
                         <input type="file" id="bulkExcelFile" accept=".xlsx, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none transition cursor-pointer" />
                         <div id="excelFileName" class="text-xs text-violet-400 font-bold mt-2 hidden"></div>
@@ -132,6 +133,9 @@
                         </p>
                     </div>
                     <div class="flex items-center gap-2">
+                        <button type="button" id="btnDownloadBulkErrors" onclick="downloadBulkErrorReport()" class="hidden rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold uppercase tracking-wider text-rose-300 hover:bg-rose-500/20">
+                            Download error report
+                        </button>
                         <button type="button" onclick="goToBulkStep(1)" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2 px-4 rounded-xl text-xs uppercase tracking-wider transition border border-slate-700">
                             ← Re-Upload Excel
                         </button>

@@ -7,12 +7,12 @@
     <title>SAS_SUBCON - Mobilize Personnel</title>
     <link rel="stylesheet" href="/css/style.css">
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
-    <script src="/js/auth_guard.js?v=4"></script>
-    <script src="/js/professional_ui.js"></script>
-    <link rel="stylesheet" href="/css/theme.css?v=5">
+    <link rel="stylesheet" href="/css/theme.css?v=12">
     <link rel="stylesheet" href="/css/company_brand.css">
+    <script src="/js/auth_guard.js?v=10"></script>
+    <script src="/js/professional_ui.js"></script>
     <script src="/js/theme_manager.js"></script>
-    <script src="/js/company_brand.js"></script>
+    <script defer src="/js/company_brand.js"></script>
 </head>
 <body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0">
     <!-- GLOBAL LOADER -->
@@ -149,6 +149,23 @@
                                 </select>
                             </div>
                             <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Contract / Hiring Company <span class="text-rose-400">*</span></label>
+                                <% if (isSupplierScoped) { %>
+                                <div class="w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm text-emerald-300">
+                                    <%= contractCompany ? contractCompany.supplier_name : "Supplier company is not linked to this account" %>
+                                </div>
+                                <p class="mt-1 text-[10px] text-slate-500">Automatically linked to your supplier account.</p>
+                                <% } else { %>
+                                <select id="sub_company_id" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                                    <option value="" disabled selected>Select the contract / hiring company...</option>
+                                    <% for (const supplier of supplierOptions || []) { %>
+                                    <option value="<%= supplier._id %>"><%= supplier.supplier_name %></option>
+                                    <% } %>
+                                </select>
+                                <p class="mt-1 text-[10px] text-slate-500">Choose the employer providing this worker; this is separate from the visa sponsor.</p>
+                                <% } %>
+                            </div>
+                            <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Lodging / Room Allocation <span class="text-rose-400">*</span></label>
                                 <select id="accommodation_type" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
                                     <option value="" disabled selected>Select Room Tier...</option>
@@ -161,7 +178,7 @@
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Sponsor Company Name <span class="text-rose-400">*</span></label>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Visa Sponsor Company <span class="text-rose-400">*</span></label>
                                 <input type="text" id="sponsor_company" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition" placeholder="Visa Sponsor / Labor Card Company">
                             </div>
                             <div>
@@ -184,6 +201,14 @@
                         <h4 class="text-xs uppercase tracking-[0.2em] text-amber-400 font-bold mb-4 pb-2 border-b border-slate-800/80 flex items-center gap-2">
                             <span>3.</span> Compliance Document Attachments (PDF)
                         </h4>
+                        <div id="requiredDocumentsChecklist" class="mb-4 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+                            <p class="mb-2 text-xs font-black uppercase tracking-wider text-amber-300">Required documents for this worker</p>
+                            <div class="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+                                <p id="medicalChecklistStatus" class="text-slate-300">Medical PDF: required</p>
+                                <p id="hseChecklistStatus" class="text-slate-300">Safety PDF: required</p>
+                                <p id="wqtChecklistStatus" class="text-slate-400">Welder PDF: choose a trade to check</p>
+                            </div>
+                        </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div class="bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Fit-For-Duty Medical Certificate (PDF) <span class="text-rose-400">*</span></label>
@@ -206,12 +231,19 @@
                     </div>
 
                     <div class="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-800">
-                        <a href="/mobilization/portal" class="text-xs font-bold text-slate-400 hover:text-slate-200 uppercase tracking-wider">
-                            Cancel & Return
-                        </a>
-                        <button type="submit" id="submitBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3.5 px-8 rounded-xl text-xs uppercase tracking-widest transition shadow-lg shadow-emerald-600/20 active:scale-[0.98]">
-                            Submit Worker Packet
-                        </button>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <a href="/mobilization/portal" class="text-xs font-bold text-slate-400 hover:text-slate-200 uppercase tracking-wider">Cancel & Return</a>
+                            <button type="button" onclick="clearApplicationDraft()" class="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-300 hover:text-white">Clear draft</button>
+                        </div>
+                        <div class="flex flex-col items-stretch gap-2 sm:items-end">
+                            <span id="draftSaveStatus" class="text-[10px] text-slate-500" aria-live="polite">Draft is saved only in this browser.</span>
+                            <div class="flex gap-2">
+                                <button type="button" onclick="saveApplicationDraft()" class="rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3.5 text-xs font-bold text-blue-200 hover:bg-blue-500/20">Save Draft</button>
+                                <button type="submit" id="submitBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3.5 px-8 rounded-xl text-xs uppercase tracking-widest transition shadow-lg shadow-emerald-600/20 active:scale-[0.98]">
+                                    Submit Worker Packet
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </form>
             </section>
@@ -220,6 +252,13 @@
 
     <script>
         const token = localStorage.getItem('token');
+        const draftFieldIds = [
+            'civil_id', 'employee_name', 'nationality', 'dob', 'mobile_number', 'civil_expire',
+            'designation_id', 'accommodation_type', 'target_site_id', 'sub_company_id', 'sponsor_company', 'urgency', 'remarks'
+        ];
+        let draftSaveTimer = null;
+        let draftSaveInFlight = Promise.resolve();
+        let isRestoringDraft = false;
         if (!token) window.location.href = "/user/login-page";
 
         function showAlert(msg, type) {
@@ -266,24 +305,167 @@
             }
         }
 
+        function updateDesignationRequirements() {
+            const desigSelect = document.getElementById('designation_id');
+            const selectedTrade = desigSelect && desigSelect.selectedIndex >= 0
+                ? desigSelect.options[desigSelect.selectedIndex].text.toLowerCase()
+                : '';
+            const requiresWqt = selectedTrade.includes('welder');
+            const wqtWrapper = document.getElementById('wqt_wrapper');
+            const wqtInput = document.getElementById('wqt_file');
+            if (requiresWqt) {
+                wqtWrapper.classList.remove('hidden');
+                if (wqtInput) wqtInput.required = true;
+            } else {
+                wqtWrapper.classList.add('hidden');
+                if (wqtInput) {
+                    wqtInput.required = false;
+                    wqtInput.value = '';
+                }
+            }
+            updateRequiredDocumentsChecklist();
+        }
+
+        function fileChecklistText(inputId, label, required) {
+            if (!required) return `${label}: not required`;
+            const input = document.getElementById(inputId);
+            const file = input && input.files && input.files[0];
+            if (!file) return `${label}: PDF required`;
+            if (file.type && file.type !== 'application/pdf') return `${label}: choose a PDF`;
+            if (file.size > 5 * 1024 * 1024) return `${label}: larger than 5 MB`;
+            return `${label}: ready`;
+        }
+
+        function updateRequiredDocumentsChecklist() {
+            const medical = document.getElementById('medicalChecklistStatus');
+            const hse = document.getElementById('hseChecklistStatus');
+            const wqt = document.getElementById('wqtChecklistStatus');
+            const trade = document.getElementById('designation_id');
+            const isWelder = Boolean(trade && trade.selectedIndex >= 0
+                && trade.options[trade.selectedIndex].text.toLowerCase().includes('welder'));
+            if (medical) medical.textContent = fileChecklistText('medical_file', 'Medical PDF', true);
+            if (hse) hse.textContent = fileChecklistText('hse_file', 'Safety PDF', true);
+            if (wqt) {
+                wqt.textContent = trade && trade.value
+                    ? fileChecklistText('wqt_file', 'Welder PDF', isWelder)
+                    : 'Welder PDF: choose a trade to check';
+            }
+        }
+
+        function getDraftValues() {
+            return draftFieldIds.reduce((values, id) => {
+                const field = document.getElementById(id);
+                values[id] = field ? field.value : '';
+                return values;
+            }, {});
+        }
+
+        function updateDraftStatus(message, isError) {
+            const status = document.getElementById('draftSaveStatus');
+            if (!status) return;
+            status.textContent = message;
+            status.className = `text-[10px] ${isError ? 'text-rose-300' : 'text-slate-400'}`;
+        }
+
+        async function saveApplicationDraft() {
+            if (draftSaveTimer) clearTimeout(draftSaveTimer);
+            updateDraftStatus('Saving your draft...', false);
+            draftSaveInFlight = (async () => {
+                try {
+                    const response = await fetch('/mobilization/draft', {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${token}`
+                        },
+                        body: JSON.stringify({ values: getDraftValues() })
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.message || "We couldn't save the draft.");
+                    updateDraftStatus('Draft saved to your account. PDFs are not included; select them again before submitting.', false);
+                } catch (error) {
+                    updateDraftStatus(error.message || "We couldn't save the draft.", true);
+                }
+            })();
+            await draftSaveInFlight;
+        }
+
+        function scheduleDraftSave() {
+            if (isRestoringDraft) return;
+            if (draftSaveTimer) clearTimeout(draftSaveTimer);
+            draftSaveTimer = setTimeout(saveApplicationDraft, 900);
+        }
+
+        async function restoreApplicationDraft() {
+            try {
+                const response = await fetch('/mobilization/draft', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || "We couldn't load your saved draft.");
+                if (!data.draft || !data.draft.values) {
+                    updateDraftStatus('No saved draft yet. Drafts are stored with your account.', false);
+                    return;
+                }
+
+                isRestoringDraft = true;
+                draftFieldIds.forEach(id => {
+                    const field = document.getElementById(id);
+                    if (field && Object.prototype.hasOwnProperty.call(data.draft.values, id)) {
+                        field.value = data.draft.values[id];
+                    }
+                });
+                updateDesignationRequirements();
+                const savedAt = data.draft.updatedAt
+                    ? new Date(data.draft.updatedAt).toLocaleString()
+                    : '';
+                updateDraftStatus(`Draft restored${savedAt ? ` (${savedAt})` : ''}. Select the required PDFs again.`, false);
+            } catch (error) {
+                updateDraftStatus(error.message || "We couldn't load your saved draft.", true);
+            } finally {
+                isRestoringDraft = false;
+            }
+        }
+
+        async function clearApplicationDraft() {
+            if (draftSaveTimer) clearTimeout(draftSaveTimer);
+            try {
+                await draftSaveInFlight;
+                const response = await fetch('/mobilization/draft', {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || "We couldn't clear the saved draft.");
+                isRestoringDraft = true;
+                document.getElementById('mobilizationForm').reset();
+                ['medical_file', 'hse_file', 'wqt_file'].forEach(id => {
+                    const input = document.getElementById(id);
+                    if (input) input.value = '';
+                });
+                updateDesignationRequirements();
+                updateDraftStatus(data.message, false);
+            } catch (error) {
+                updateDraftStatus(error.message || "We couldn't clear the saved draft.", true);
+            } finally {
+                isRestoringDraft = false;
+            }
+        }
+
         const desigSelect = document.getElementById('designation_id');
         if (desigSelect) {
-            desigSelect.addEventListener('change', function () {
-                const text = this.options[this.selectedIndex].text.toLowerCase();
-                const wqtWrapper = document.getElementById('wqt_wrapper');
-                const wqtInput = document.getElementById('wqt_file');
-                if (text.includes('welder')) {
-                    wqtWrapper.classList.remove('hidden');
-                    if (wqtInput) wqtInput.required = true;
-                } else {
-                    wqtWrapper.classList.add('hidden');
-                    if (wqtInput) {
-                        wqtInput.required = false;
-                        wqtInput.value = '';
-                    }
-                }
-            });
+            desigSelect.addEventListener('change', updateDesignationRequirements);
         }
+
+        document.getElementById('mobilizationForm').querySelectorAll('input:not([type="file"]), select, textarea')
+            .forEach(field => {
+                field.addEventListener('input', scheduleDraftSave);
+                field.addEventListener('change', scheduleDraftSave);
+            });
+        ['medical_file', 'hse_file', 'wqt_file'].forEach(id => {
+            const input = document.getElementById(id);
+            if (input) input.addEventListener('change', updateRequiredDocumentsChecklist);
+        });
 
         document.getElementById('mobilizationForm').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -297,11 +479,21 @@
             };
 
             ['civil_id', 'employee_name', 'nationality', 'dob', 'mobile_number', 'civil_expire',
-             'designation_id', 'accommodation_type', 'target_site_id', 'sponsor_company', 'urgency', 'remarks'].forEach(appendField);
+             'designation_id', 'accommodation_type', 'target_site_id', 'sub_company_id', 'sponsor_company', 'urgency', 'remarks'].forEach(appendField);
 
             const medFile = document.getElementById('medical_file').files[0];
             const hseFile = document.getElementById('hse_file').files[0];
             const wqtFile = document.getElementById('wqt_file') ? document.getElementById('wqt_file').files[0] : null;
+
+            const oversizedFile = [
+                { label: 'Medical certificate', file: medFile },
+                { label: 'HSE document', file: hseFile },
+                { label: 'Welder qualification document', file: wqtFile }
+            ].find(item => item.file && item.file.size > 5 * 1024 * 1024);
+            if (oversizedFile) {
+                showAlert(`${oversizedFile.label} is larger than 5 MB. Please choose a smaller PDF and try again.`, 'error');
+                return;
+            }
 
             if (medFile) formData.append('medical_file', medFile);
             if (hseFile) formData.append('hse_file', hseFile);
@@ -319,7 +511,23 @@
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.message || 'Worker mobilization registration failed.');
 
-                showAlert('Worker package registered successfully!', 'success');
+                if (draftSaveTimer) clearTimeout(draftSaveTimer);
+                await draftSaveInFlight;
+                let draftCleared = true;
+                try {
+                    const clearResponse = await fetch('/mobilization/draft', {
+                        method: 'DELETE',
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    draftCleared = clearResponse.ok;
+                } catch (draftError) {
+                    console.warn("Application submitted but saved draft could not be cleared:", draftError.message);
+                    draftCleared = false;
+                }
+                showAlert(draftCleared
+                    ? 'Worker application submitted successfully.'
+                    : 'Worker application submitted, but the saved draft could not be cleared. Clear it before the next submission.',
+                draftCleared ? 'success' : 'error');
                 setTimeout(() => {
                     window.location.href = '/mobilization/portal';
                 }, 1200);
@@ -331,7 +539,9 @@
             }
         });
 
-        populateDropdowns();
+        populateDropdowns().then(restoreApplicationDraft).then(() => {
+            updateRequiredDocumentsChecklist();
+        });
     </script>
 </body>
 </html>

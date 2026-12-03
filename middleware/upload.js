@@ -50,34 +50,6 @@ const uploadBulkExcel = multer({
     limits: { fileSize: 10 * 1024 * 1024 }
 }).single("excel_file");
 
-const MAX_TIMESHEET_PDF_SIZE_MB = 25;
-const uploadTimesheetPdfsRaw = multer({
-    storage: multer.memoryStorage(),
-    fileFilter: (req, file, cb) => {
-        const isPdf = file.mimetype === "application/pdf"
-            || file.mimetype === "application/x-pdf"
-            || file.originalname.toLowerCase().endsWith(".pdf");
-        cb(isPdf ? null : new Error("Only PDF timesheets may be uploaded."), isPdf);
-    },
-    limits: { fileSize: MAX_TIMESHEET_PDF_SIZE_MB * 1024 * 1024, files: 10 }
-}).array("timesheets", 10);
-
-const uploadTimesheetPdfs = (req, res, next) => {
-    uploadTimesheetPdfsRaw(req, res, (error) => {
-        if (!error) return next();
-        if (error instanceof multer.MulterError) {
-            const tooLarge = error.code === "LIMIT_FILE_SIZE";
-            const message = tooLarge
-                ? `Each PDF must be ${MAX_TIMESHEET_PDF_SIZE_MB} MB or smaller.`
-                : "Upload no more than 10 PDF timesheets at a time.";
-            return res.status(tooLarge ? 413 : 400).json({ message });
-        }
-        return res.status(400).json({
-            message: error.message || "Only PDF timesheets may be uploaded."
-        });
-    });
-};
-
 const uploadBulkWorkerFiles = multer({
     storage: diskStorage,
     fileFilter: (req, file, cb) => {
@@ -135,7 +107,7 @@ const validatePdfMagicBytes = (req, res, next) => {
                     }
                 });
                 return res.status(400).json({
-                    message: "Security Block: File signature verification failed! The uploaded document is not a legitimate PDF file."
+                    message: "This file does not appear to be a valid PDF. Please open it and save or export it as a PDF, then try again."
                 });
             }
         }
@@ -150,7 +122,7 @@ const validateExcelMagicBytes = (req, res, next) => {
         const isZip = header[0] === 0x50 && header[1] === 0x4B && header[2] === 0x03 && header[3] === 0x04;
         if (!isZip) {
             return res.status(400).json({
-                message: "Security Block: File signature verification failed! Uploaded document is not a valid .xlsx Excel workbook."
+                message: "This file does not appear to be a valid Excel workbook (.xlsx). Please check the file and try again."
             });
         }
     }
@@ -159,7 +131,6 @@ const validateExcelMagicBytes = (req, res, next) => {
 
 module.exports = { 
     uploadMobilizationFiles, 
-    uploadTimesheetPdfs,
     uploadBulkExcel, 
     uploadBulkWorkerFiles,
     validatePdfMagicBytes,

@@ -108,8 +108,9 @@ const authorizePagePermission = (pageKey, action, legacyRoles = []) => async (re
 const authorizeAnyPagePermission = (pageKeys, action, legacyRoles = []) => (req, res, next) => {
   return loadAccessContext(req, res, () => {
     const context = req.accessContext;
+    const allowedActions = Array.isArray(action) ? action : [action];
     const hasPermission = pageKeys.some(pageKey =>
-      context.permissions[pageKey] && context.permissions[pageKey].includes(action)
+      context.permissions[pageKey] && context.permissions[pageKey].some(permission => allowedActions.includes(permission))
     );
     const hasExplicitPolicy = context.roleConfigured
       || pageKeys.some(pageKey => Object.prototype.hasOwnProperty.call(context.userOverrides, pageKey));

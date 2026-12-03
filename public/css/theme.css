@@ -142,6 +142,9 @@
 }
 
 :root[data-theme="light"] .bg-slate-800,
+:root[data-theme="light"] .bg-slate-700,
+:root[data-theme="light"] .bg-slate-900\/80,
+:root[data-theme="light"] .bg-slate-900\/90,
 :root[data-theme="light"] .bg-slate-900\/50,
 :root[data-theme="light"] .bg-slate-900\/60,
 :root[data-theme="light"] .bg-slate-900\/70 {
@@ -191,6 +194,7 @@
 }
 
 :root[data-theme="light"] .text-rose-300,
+:root[data-theme="light"] .text-rose-300\/80,
 :root[data-theme="light"] .text-rose-400,
 :root[data-theme="light"] .text-red-300,
 :root[data-theme="light"] .text-red-400 {
@@ -199,24 +203,35 @@
 
 :root[data-theme="light"] .bg-emerald-500\/10,
 :root[data-theme="light"] .bg-emerald-500\/15,
+:root[data-theme="light"] .bg-emerald-500\/20,
 :root[data-theme="light"] .bg-emerald-600\/20,
 :root[data-theme="light"] .bg-emerald-600\/15,
+:root[data-theme="light"] .bg-emerald-600\/30,
 :root[data-theme="light"] .bg-green-500\/10 {
   background: var(--sas-success-soft) !important;
   border-color: #b7e5d1 !important;
 }
 
 :root[data-theme="light"] .bg-blue-500\/10,
+:root[data-theme="light"] .bg-blue-500\/20,
+:root[data-theme="light"] .bg-blue-600\/10,
+:root[data-theme="light"] .bg-blue-600\/15,
+:root[data-theme="light"] .bg-blue-600\/20,
 :root[data-theme="light"] .bg-sky-500\/12,
 :root[data-theme="light"] .bg-cyan-500\/10,
+:root[data-theme="light"] .bg-cyan-600\/20,
 :root[data-theme="light"] .bg-violet-500\/10,
-:root[data-theme="light"] .bg-violet-500\/12 {
+:root[data-theme="light"] .bg-violet-500\/12,
+:root[data-theme="light"] .bg-violet-500\/20,
+:root[data-theme="light"] .bg-violet-600\/20,
+:root[data-theme="light"] .bg-violet-600\/30 {
   background: var(--sas-primary-soft) !important;
   border-color: #c6d5ff !important;
 }
 
 :root[data-theme="light"] .bg-amber-500\/10,
 :root[data-theme="light"] .bg-amber-500\/12,
+:root[data-theme="light"] .bg-amber-500\/20,
 :root[data-theme="light"] .bg-amber-600\/20,
 :root[data-theme="light"] .bg-orange-500\/10 {
   background: var(--sas-warning-soft) !important;
@@ -225,6 +240,10 @@
 
 :root[data-theme="light"] .bg-rose-500\/10,
 :root[data-theme="light"] .bg-rose-500\/15,
+:root[data-theme="light"] .bg-rose-500\/20,
+:root[data-theme="light"] .bg-rose-600\/10,
+:root[data-theme="light"] .bg-rose-600\/15,
+:root[data-theme="light"] .bg-rose-600\/20,
 :root[data-theme="light"] .bg-red-500\/10 {
   background: var(--sas-danger-soft) !important;
   border-color: #f3bac7 !important;
@@ -298,12 +317,33 @@
 :root[data-theme="light"] .bg-blue-600,
 :root[data-theme="light"] .bg-blue-700,
 :root[data-theme="light"] .bg-blue-800,
+:root[data-theme="light"] .bg-blue-900,
 :root[data-theme="light"] .bg-cyan-600 {
   background-color: var(--sas-primary) !important;
 }
 
+:root[data-theme="light"] .bg-violet-500,
+:root[data-theme="light"] .bg-violet-600,
+:root[data-theme="light"] .bg-violet-700,
+:root[data-theme="light"] .bg-cyan-500,
+:root[data-theme="light"] .bg-cyan-700 {
+  background-color: var(--sas-primary) !important;
+}
+
+:root[data-theme="light"] .bg-emerald-400,
+:root[data-theme="light"] .bg-emerald-500,
+:root[data-theme="light"] .bg-emerald-600,
+:root[data-theme="light"] .bg-emerald-700 {
+  background-color: var(--sas-success) !important;
+}
+
 :root[data-theme="light"] .bg-amber-600 {
   background-color: var(--sas-warning) !important;
+}
+
+:root[data-theme="light"] .bg-rose-500,
+:root[data-theme="light"] .bg-rose-600 {
+  background-color: var(--sas-danger) !important;
 }
 
 :root[data-theme="light"] .bg-rose-600 {
@@ -311,7 +351,11 @@
 }
 
 :root[data-theme="light"] button[class~="bg-emerald-600"],
+:root[data-theme="light"] button[class~="bg-emerald-500"],
+:root[data-theme="light"] button[class~="bg-emerald-400"],
 :root[data-theme="light"] a[class~="bg-emerald-600"],
+:root[data-theme="light"] a[class~="bg-emerald-500"],
+:root[data-theme="light"] a[class~="bg-emerald-400"],
 :root[data-theme="light"] button[class~="bg-blue-500"],
 :root[data-theme="light"] a[class~="bg-blue-500"],
 :root[data-theme="light"] button[class~="bg-blue-600"],
@@ -323,10 +367,20 @@
 :root[data-theme="light"] button[class~="bg-amber-600"],
 :root[data-theme="light"] a[class~="bg-amber-600"],
 :root[data-theme="light"] button[class~="bg-cyan-600"],
+:root[data-theme="light"] button[class~="bg-cyan-500"],
+:root[data-theme="light"] button[class~="bg-cyan-700"],
 :root[data-theme="light"] a[class~="bg-cyan-600"],
+:root[data-theme="light"] a[class~="bg-cyan-500"],
+:root[data-theme="light"] a[class~="bg-cyan-700"],
+:root[data-theme="light"] button[class~="bg-violet-500"],
 :root[data-theme="light"] button[class~="bg-violet-600"],
+:root[data-theme="light"] button[class~="bg-violet-700"],
+:root[data-theme="light"] a[class~="bg-violet-500"],
 :root[data-theme="light"] a[class~="bg-violet-600"],
+:root[data-theme="light"] a[class~="bg-violet-700"],
+:root[data-theme="light"] button[class~="bg-rose-500"],
 :root[data-theme="light"] button[class~="bg-rose-600"],
+:root[data-theme="light"] a[class~="bg-rose-500"],
 :root[data-theme="light"] a[class~="bg-rose-600"] {
   color: #ffffff !important;
 }
@@ -362,11 +416,105 @@
   color: #ffffff !important;
 }
 
+:root:not([data-theme="light"]) button[class~="bg-blue-500"],
+:root:not([data-theme="light"]) button[class~="bg-blue-600"],
+:root:not([data-theme="light"]) a[class~="bg-blue-500"],
+:root:not([data-theme="light"]) a[class~="bg-blue-600"] {
+  background-color: #1d4ed8 !important;
+  color: #ffffff !important;
+}
+
+:root:not([data-theme="light"]) button[class~="bg-emerald-400"],
+:root:not([data-theme="light"]) button[class~="bg-emerald-500"],
+:root:not([data-theme="light"]) button[class~="bg-emerald-600"],
+:root:not([data-theme="light"]) button[class~="bg-emerald-700"],
+:root:not([data-theme="light"]) a[class~="bg-emerald-400"],
+:root:not([data-theme="light"]) a[class~="bg-emerald-500"],
+:root:not([data-theme="light"]) a[class~="bg-emerald-600"],
+:root:not([data-theme="light"]) a[class~="bg-emerald-700"] {
+  background-color: #047857 !important;
+  color: #ffffff !important;
+}
+
+:root:not([data-theme="light"]) button[class~="bg-amber-600"],
+:root:not([data-theme="light"]) a[class~="bg-amber-600"] {
+  background-color: #92400e !important;
+  color: #ffffff !important;
+}
+
+:root:not([data-theme="light"]) button[class~="bg-cyan-500"],
+:root:not([data-theme="light"]) button[class~="bg-cyan-600"],
+:root:not([data-theme="light"]) button[class~="bg-cyan-700"],
+:root:not([data-theme="light"]) a[class~="bg-cyan-500"],
+:root:not([data-theme="light"]) a[class~="bg-cyan-600"],
+:root:not([data-theme="light"]) a[class~="bg-cyan-700"] {
+  background-color: #0e7490 !important;
+  color: #ffffff !important;
+}
+
+:root:not([data-theme="light"]) button[class~="bg-violet-500"],
+:root:not([data-theme="light"]) button[class~="bg-violet-600"],
+:root:not([data-theme="light"]) button[class~="bg-violet-700"],
+:root:not([data-theme="light"]) a[class~="bg-violet-500"],
+:root:not([data-theme="light"]) a[class~="bg-violet-600"],
+:root:not([data-theme="light"]) a[class~="bg-violet-700"] {
+  background-color: #6d28d9 !important;
+  color: #ffffff !important;
+}
+
+:root:not([data-theme="light"]) button[class~="bg-rose-500"],
+:root:not([data-theme="light"]) button[class~="bg-rose-600"],
+:root:not([data-theme="light"]) a[class~="bg-rose-500"],
+:root:not([data-theme="light"]) a[class~="bg-rose-600"] {
+  background-color: #be123c !important;
+  color: #ffffff !important;
+}
+
+:root:not([data-theme="light"]) .hover\:bg-blue-500:hover,
+:root:not([data-theme="light"]) .hover\:bg-blue-600:hover,
+:root:not([data-theme="light"]) .hover\:bg-blue-900:hover {
+  background-color: #1d4ed8 !important;
+}
+
+:root:not([data-theme="light"]) .hover\:bg-violet-500:hover {
+  background-color: #6d28d9 !important;
+}
+
+:root:not([data-theme="light"]) .hover\:bg-cyan-500:hover,
+:root:not([data-theme="light"]) .hover\:bg-emerald-500:hover,
+:root:not([data-theme="light"]) .hover\:bg-emerald-600:hover {
+  background-color: #047857 !important;
+}
+
+:root:not([data-theme="light"]) .hover\:bg-amber-500:hover {
+  background-color: #92400e !important;
+}
+
+:root:not([data-theme="light"]) .hover\:bg-rose-500:hover,
+:root:not([data-theme="light"]) .hover\:bg-rose-600:hover {
+  background-color: #be123c !important;
+}
+
 :root[data-theme="light"] .border-slate-800,
 :root[data-theme="light"] .border-slate-700,
 :root[data-theme="light"] .border-slate-600,
+:root[data-theme="light"] .border-blue-500\/10,
+:root[data-theme="light"] .border-blue-500\/20,
+:root[data-theme="light"] .border-blue-500\/30,
+:root[data-theme="light"] .border-emerald-500\/20,
+:root[data-theme="light"] .border-emerald-500\/30,
+:root[data-theme="light"] .border-amber-500\/20,
+:root[data-theme="light"] .border-amber-500\/30,
+:root[data-theme="light"] .border-rose-500\/10,
+:root[data-theme="light"] .border-rose-500\/20,
+:root[data-theme="light"] .border-rose-500\/30,
+:root[data-theme="light"] .border-rose-800\/40,
+:root[data-theme="light"] .border-cyan-500\/30,
+:root[data-theme="light"] .border-sky-500\/25,
+:root[data-theme="light"] .border-violet-500\/25,
 :root[data-theme="light"] .divide-slate-800\/60,
-:root[data-theme="light"] .border-violet-500\/30 {
+:root[data-theme="light"] .border-violet-500\/30,
+:root[data-theme="light"] .border-violet-500\/40 {
   border-color: var(--sas-border) !important;
 }
 
@@ -530,5 +678,326 @@
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+button:not(:disabled),
+a[href],
+[role="button"],
+input[type="button"],
+input[type="submit"],
+input[type="reset"],
+input[type="checkbox"],
+input[type="radio"],
+input[type="file"],
+select:not(:disabled),
+summary,
+label[for] {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+
+input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+textarea {
+  cursor: text;
+}
+
+.sas-sidebar-toggle {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 2.55rem;
+  height: 2.55rem;
+  margin-right: 0.75rem;
+  border: 1px solid #475569;
+  border-radius: 0.75rem;
+  background: #1e293b;
+  color: #f8fafc;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.sas-sidebar-toggle > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sas-sidebar-toggle i {
+  display: block;
+  width: 1.1rem;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.sas-sidebar-toggle:hover,
+.sas-sidebar-toggle[aria-expanded="true"] {
+  border-color: #60a5fa;
+  background: #334155;
+  color: #ffffff;
+}
+
+.sas-sidebar-toggle-floating {
+  position: fixed;
+  z-index: 1202;
+  top: 1rem;
+  left: 1rem;
+}
+
+.sas-sidebar-backdrop {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: rgba(2, 6, 23, 0.58);
+  cursor: pointer;
+}
+
+.sas-app-sidebar {
+  position: fixed;
+  z-index: 1201;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  width: min(20rem, 88vw);
+  height: 100vh;
+  height: 100dvh;
+  padding: 1.25rem 1rem;
+  border-right: 1px solid #334155;
+  background: #0f172a;
+  box-shadow: 18px 0 48px rgba(2, 6, 23, 0.3);
+  transform: translateX(-102%);
+  visibility: hidden;
+  transition: transform 180ms ease, visibility 0s linear 180ms;
+}
+
+.sas-app-sidebar.is-open {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform 180ms ease, visibility 0s;
+}
+
+.sas-sidebar-open {
+  overflow: hidden;
+}
+
+.sas-sidebar-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 0.25rem 1.1rem;
+  border-bottom: 1px solid #334155;
+}
+
+.sas-sidebar-brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.sas-sidebar-brand img {
+  display: block;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.3rem;
+  border: 1px solid #334155;
+  border-radius: 0.7rem;
+  background: #ffffff;
+  object-fit: contain;
+}
+
+.sas-sidebar-brand > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.sas-sidebar-brand strong {
+  color: #f8fafc;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+}
+
+.sas-sidebar-brand span {
+  color: #94a3b8;
+  font-size: 0.7rem;
+}
+
+.sas-sidebar-close {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 1px solid #475569;
+  border-radius: 0.65rem;
+  background: #1e293b;
+  color: #e2e8f0;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sas-sidebar-close:hover {
+  border-color: #94a3b8;
+  background: #334155;
+  color: #ffffff;
+}
+
+.sas-app-sidebar nav.sas-page-nav {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0.35rem;
+  min-height: 0;
+  margin-top: 1rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0.1rem 0.1rem 0.5rem;
+  overscroll-behavior: contain;
+}
+
+.sas-app-sidebar nav.sas-page-nav > a {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 0.65rem;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.sas-app-sidebar nav.sas-page-nav > a:hover {
+  border-color: #475569;
+  background: #1e293b;
+  color: #ffffff;
+}
+
+.sas-app-sidebar nav.sas-page-nav > a[aria-current="page"],
+.sas-app-sidebar nav.sas-page-nav > a.is-current {
+  border-color: #2563eb !important;
+  background: #1d4ed8 !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="light"] .sas-sidebar-toggle {
+  border-color: var(--sas-border-strong);
+  background: #ffffff;
+  color: #334155;
+}
+
+:root[data-theme="light"] .sas-sidebar-toggle:hover,
+:root[data-theme="light"] .sas-sidebar-toggle[aria-expanded="true"] {
+  border-color: var(--sas-primary);
+  background: var(--sas-primary-soft);
+  color: var(--sas-primary-dark);
+}
+
+:root[data-theme="light"] .sas-app-sidebar {
+  border-right-color: var(--sas-border);
+  background: #ffffff;
+  box-shadow: 18px 0 48px rgba(15, 23, 42, 0.2);
+}
+
+:root[data-theme="light"] .sas-sidebar-header {
+  border-bottom-color: var(--sas-border);
+}
+
+:root[data-theme="light"] .sas-sidebar-brand strong {
+  color: var(--sas-text);
+}
+
+:root[data-theme="light"] .sas-sidebar-brand span {
+  color: var(--sas-muted);
+}
+
+:root[data-theme="light"] .sas-sidebar-close {
+  border-color: var(--sas-border);
+  background: #ffffff;
+  color: #334155;
+}
+
+:root[data-theme="light"] .sas-sidebar-close:hover {
+  border-color: var(--sas-primary);
+  background: var(--sas-primary-soft);
+  color: var(--sas-primary-dark);
+}
+
+:root[data-theme="light"] .sas-app-sidebar nav.sas-page-nav > a {
+  color: #334155;
+}
+
+:root[data-theme="light"] .sas-app-sidebar nav.sas-page-nav > a:hover {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+:root[data-theme="light"] .sas-app-sidebar nav.sas-page-nav > a[aria-current="page"],
+:root[data-theme="light"] .sas-app-sidebar nav.sas-page-nav > a.is-current {
+  border-color: var(--sas-primary) !important;
+  background: var(--sas-primary) !important;
+  color: #ffffff !important;
+}
+
+main div:has(> input[placeholder*="search" i]) {
+  flex: 0 1 24rem;
+  width: 100%;
+  max-width: 24rem;
+  margin-inline-end: auto;
+}
+
+main input[placeholder*="search" i],
+main input[type="search"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+}
+
+#drawerGateHse,
+#drawerGateMedical,
+#drawerGateWqt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.55rem;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.06);
+  line-height: 1.2;
+}
+
+@media (max-width: 640px) {
+  .sas-app-sidebar {
+    width: min(20rem, 88vw);
+  }
+
+  main div:has(> input[placeholder*="search" i]) {
+    max-width: 100%;
   }
 }

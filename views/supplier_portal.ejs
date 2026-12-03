@@ -7,12 +7,13 @@
     <title>SAS_SUBCON - Subcontractor Mobilization Hub</title>
     <link rel="stylesheet" href="/css/style.css">
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
-    <script src="/js/auth_guard.js?v=4"></script>
-    <script src="/js/professional_ui.js"></script>
-    <link rel="stylesheet" href="/css/theme.css?v=5">
+    <link rel="stylesheet" href="/css/theme.css?v=12">
     <link rel="stylesheet" href="/css/company_brand.css">
+    <script src="/js/auth_guard.js?v=10"></script>
+    <script src="/js/user_messages.js"></script>
+    <script src="/js/professional_ui.js"></script>
     <script src="/js/theme_manager.js"></script>
-    <script src="/js/company_brand.js"></script>
+    <script defer src="/js/company_brand.js"></script>
     <script src="/socket.io/socket.io.js"></script>
 </head>
 <body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0">
@@ -102,7 +103,7 @@
                         </button>
                         <button type="button" id="tabCorrectionBtn" onclick="setPortalTab('Correction')"
                             class="px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200 border-none">
-                            Needs Correction
+                            Needs Correction <span id="correctionCountBadge" class="hidden ml-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[9px] text-white">0</span>
                         </button>
                         <button type="button" id="tabClearedBtn" onclick="setPortalTab('Cleared')"
                             class="px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition text-slate-400 hover:text-slate-200 border-none">
@@ -128,6 +129,14 @@
                     <div class="text-xs text-slate-400 font-semibold bg-slate-900 px-3 py-2 rounded-xl border border-slate-800 tracking-wide shrink-0">
                         Matching Applications: <span id="recordCount" class="text-emerald-400 font-black">0</span>
                     </div>
+                </div>
+
+                <div id="correctionNotice" class="hidden rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" role="status">
+                    <div>
+                        <p id="correctionNoticeTitle" class="text-sm font-bold text-rose-200">Applications need your attention.</p>
+                        <p class="mt-1 text-xs text-slate-300">Open each application to read the Medical or HSE reviewer's comment and upload a corrected PDF.</p>
+                    </div>
+                    <button type="button" onclick="setPortalTab('Correction')" class="shrink-0 rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-500">View corrections</button>
                 </div>
 
                 <div class="flex flex-wrap items-center justify-between gap-3">
@@ -198,9 +207,12 @@
 
     <!-- 🌟 MODAL: RESUBMISSION OF CORRECTION FILES -->
     <div id="resubmitFileModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 p-4 items-center justify-center transition-all" style="display: none;" onclick="if (event.target === this) closeResubmitModal();">
-        <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-md p-6 shadow-2xl space-y-4 mx-auto my-auto">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-3xl max-h-[92vh] overflow-y-auto p-6 md:p-8 shadow-2xl space-y-5 mx-auto my-auto">
             <div class="flex justify-between items-center border-b border-slate-800/60 pb-3">
-                <h3 class="text-md font-black text-white flex items-center gap-2">🔄 Resubmit Compliance Document</h3>
+                <div>
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-rose-400 font-bold">Action required</p>
+                    <h3 class="text-lg font-black text-white flex items-center gap-2">Replace a document</h3>
+                </div>
                 <button type="button" onclick="closeResubmitModal()" class="text-slate-500 hover:text-slate-300 text-xs font-bold bg-slate-950 px-2 py-1 rounded-lg border border-slate-800">ESC</button>
             </div>
             
@@ -209,19 +221,25 @@
                 <div id="resubmitTargetGateLabel" class="text-[10px] text-amber-400 font-bold uppercase tracking-wider">--</div>
             </div>
 
+            <div class="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5 space-y-2">
+                <h4 id="resubmitReviewerCommentLabel" class="text-xs font-black uppercase tracking-wider text-rose-300">Reviewer comment</h4>
+                <p id="resubmitReviewerComment" class="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-100">The reviewer has not added a comment.</p>
+                <p class="text-xs text-slate-300">Please upload a replacement PDF that addresses this feedback.</p>
+            </div>
+
             <form id="fileCorrectionForm" class="space-y-4">
                 <input type="hidden" id="resubmitTargetRequestId">
                 <input type="hidden" id="resubmitTargetGateField">
                 
                 <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Select Fresh Valid PDF File</label>
-                    <input type="file" id="resubmit_file_input" accept="application/pdf" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
-                    <p class="text-[10px] text-slate-500 font-semibold mt-1">⚠️ Accepts PDF format only. Maximum size: 5 MB.</p>
+                    <label class="block text-sm font-bold text-slate-200 mb-2">Choose the corrected PDF</label>
+                    <input type="file" id="resubmit_file_input" accept="application/pdf" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                    <p class="text-xs text-slate-400 mt-2">PDF files only. Maximum file size: 5 MB.</p>
                 </div>
 
                 <div class="pt-2">
-                    <button type="button" onclick="executeBinaryFileResubmission()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-600/10 active:scale-95">
-                        Upload & Transmit File Correction
+                    <button type="button" onclick="executeBinaryFileResubmission()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-4 rounded-xl text-sm uppercase tracking-wider transition shadow-lg shadow-emerald-600/10 active:scale-95">
+                        Upload corrected PDF
                     </button>
                 </div>
             </form>
@@ -264,13 +282,37 @@
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.message || 'Unable to sync submissions.');
                 allRequests = data.requests || [];
+                updateCorrectionSummary();
                 applyHistoryFilters();
             } catch (err) {
                 showAlert(err.message, "error");
             }
         }
 
+        function hasRequestedCorrections(request) {
+            return ['medical_status', 'hse_status', 'wqt_status']
+                .some(field => ['Resubmit', 'Resubmit Required'].includes(String(request[field] || '').trim()));
+        }
+
+        function updateCorrectionSummary() {
+            const count = allRequests.filter(hasRequestedCorrections).length;
+            const badge = document.getElementById('correctionCountBadge');
+            const notice = document.getElementById('correctionNotice');
+            const title = document.getElementById('correctionNoticeTitle');
+            if (badge) {
+                badge.textContent = String(count);
+                badge.classList.toggle('hidden', count === 0);
+            }
+            if (notice) notice.classList.toggle('hidden', count === 0);
+            if (title) {
+                title.textContent = count === 1
+                    ? '1 application needs your attention.'
+                    : `${count} applications need your attention.`;
+            }
+        }
+
         function applyHistoryFilters() {
+            updateCorrectionSummary();
             const searchVal = document.getElementById('searchInput').value.toLowerCase().trim();
             const selectedStatus = document.getElementById('supplierStatusFilter').value;
 
@@ -287,7 +329,7 @@
                     const hasAnyRejections = medGate === 'Resubmit' || hseGate === 'Resubmit' || wqtGate === 'Resubmit';
                     tabMatch = !hasAnyRejections && (currentGlobalStatus === 'under review' || currentGlobalStatus.includes('pending'));
                 } else if (currentTabFilter === 'Correction') {
-                    tabMatch = medGate === 'Resubmit' || hseGate === 'Resubmit' || wqtGate === 'Resubmit';
+                    tabMatch = hasRequestedCorrections(req);
                 } else if (currentTabFilter === 'Cleared') {
                     tabMatch = currentGlobalStatus === 'approved' || currentGlobalStatus === 'rejected' || currentGlobalStatus === 'cancelled';
                 }
@@ -375,22 +417,25 @@
                 const desigTitle = req.designation_id ? req.designation_id.title : 'Trade Unassigned';
                 const siteName = req.target_site_id ? req.target_site_id.site_name : 'Site Unassigned';
 
-                const gateBadge = (status, label, fileUrl, fieldKey) => {
+                const gateBadge = (status, label, fileUrl, fieldKey, reviewComment) => {
                     let color = 'status-badge--pending bg-slate-800 text-slate-400 border-slate-700';
                     let icon = '⏳';
                     if (status === 'Approved') { color = 'status-badge--approved bg-emerald-500/10 text-emerald-400 border-emerald-500/20'; icon = '✓'; }
                     else if (status === 'Resubmit') { color = 'status-badge--rejected bg-rose-500/20 text-rose-300 border-rose-500/40'; icon = '⚠️'; }
                     else if (status === 'Not Required') { color = 'status-badge--neutral bg-slate-800/40 text-slate-500 border-slate-800'; icon = '—'; }
 
-                    const needsCorrection = status === 'Resubmit';
+                    const needsCorrection = ['Resubmit', 'Resubmit Required'].includes(status);
                     return `
-                        <div class="flex items-center justify-between gap-2 border border-slate-800/70 rounded-lg px-2.5 py-1 bg-slate-900/50">
-                            <span class="text-[10px] text-slate-400 font-bold uppercase">${label}</span>
-                            <div class="flex items-center gap-1.5">
-                                <span class="status-badge px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${color}">${icon} ${status}</span>
-                                ${fileUrl ? `<a href="${fileUrl}" target="_blank" class="text-blue-400 hover:text-blue-300 font-bold text-[10px] underline">PDF</a>` : ''}
-                                ${needsCorrection ? `<button type="button" onclick="triggerFileResubmitPrompt('${req._id}', '${fieldKey}', '${req.employee_name}')" class="bg-rose-600 hover:bg-rose-500 text-white font-black text-[9px] px-1.5 py-0.5 rounded uppercase">Fix</button>` : ''}
+                        <div class="border border-slate-800/70 rounded-lg px-2.5 py-2 bg-slate-900/50 space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[10px] text-slate-400 font-bold uppercase">${label}</span>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="status-badge px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${color}">${icon} ${status}</span>
+                                    ${fileUrl ? `<a href="${fileUrl}" target="_blank" class="text-blue-400 hover:text-blue-300 font-bold text-[10px] underline">PDF</a>` : ''}
+                                    ${needsCorrection ? `<button type="button" onclick="triggerFileResubmitPrompt('${req._id}', '${fieldKey}')" class="bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10px] px-2.5 py-1 rounded-md">Replace PDF</button>` : ''}
+                                </div>
                             </div>
+                            ${needsCorrection ? `<p class="text-[10px] leading-relaxed text-rose-200 break-words"><span class="font-bold">Reviewer comment:</span> ${escapeHtml(window.SASUserMessages.formatReviewerComment(reviewComment) || 'No comment was added. Please contact the review team before resubmitting.')}</p>` : ''}
                         </div>
                     `;
                 };
@@ -402,6 +447,8 @@
                 else if (req.status === 'Pending Site Admin') statusBadgeColor = 'status-badge--info bg-blue-500/10 text-blue-300 border-blue-500/20';
 
                 const isAdminOperator = ['HO', 'ERP_TEAM', 'DEVELOPER'].includes(currentPortalRole);
+                const canEditDetails = ['SUPPLIER', 'HO', 'ERP_TEAM', 'DEVELOPER'].includes(currentPortalRole)
+                    && !['Approved', 'Rejected', 'Cancelled'].includes(req.status);
                 const canDrop = isAdminOperator
                     ? !['Rejected', 'Cancelled'].includes(req.status)
                     : ['Under Review', 'Pending HO Approval', 'Pending Site Admin', 'Resubmit Required'].includes(req.status);
@@ -411,7 +458,7 @@
                     <td class="px-5 py-4">
                         <div class="font-bold text-white text-sm">${escapeHtml(req.employee_name || 'Unnamed')}</div>
                         <div class="font-mono text-slate-400 text-[11px] mt-0.5">Civil ID: ${escapeHtml(req.civil_id || 'N/A')}</div>
-                        <div class="text-slate-500 text-[10px] mt-0.5">${escapeHtml(req.nationality || 'N/A')} &bull; Sponsor: ${escapeHtml(req.sponsor_company || 'N/A')}</div>
+                        <div class="text-slate-500 text-[10px] mt-0.5">${escapeHtml(req.nationality || 'N/A')} &bull; Contract: ${escapeHtml(req.sub_company_id && req.sub_company_id.supplier_name || 'N/A')} &bull; Visa sponsor: ${escapeHtml(req.sponsor_company || 'N/A')}</div>
                         ${req.subcon_id ? `<div class="mt-1.5"><span class="bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-black px-2 py-0.5 rounded-md font-mono">${req.subcon_id}</span></div>` : ''}
                     </td>
                     <td class="px-5 py-4">
@@ -420,9 +467,9 @@
                         <div class="text-[10px] text-slate-500 mt-0.5">Room Tier: ${escapeHtml(req.accommodation_type || 'N/A')} &bull; Priority: ${escapeHtml(req.urgency || 'Normal')}</div>
                     </td>
                     <td class="px-5 py-4 space-y-1">
-                        ${gateBadge(req.medical_status || 'Pending', 'Medical', req.medical_file_url, 'medical_file')}
-                        ${gateBadge(req.hse_status || 'Pending', 'HSE', req.hse_file_url, 'hse_file')}
-                        ${isWelder ? gateBadge(req.wqt_status || 'Pending', 'WQT', req.wqt_file_url, 'wqt_file') : ''}
+                        ${gateBadge(req.medical_status || 'Pending', 'Medical', req.medical_file_url, 'medical_file', req.medical_comment)}
+                        ${gateBadge(req.hse_status || 'Pending', 'HSE', req.hse_file_url, 'hse_file', req.hse_comment)}
+                        ${isWelder ? gateBadge(req.wqt_status || 'Pending', 'Welder Qualification', req.wqt_file_url, 'wqt_file', req.wqt_comment) : ''}
                     </td>
                     <td class="px-5 py-4">
                         <span class="status-badge inline-flex px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${statusBadgeColor}">
@@ -433,6 +480,11 @@
                     </td>
                     <td class="px-5 py-4 text-right">
                         <div class="inline-flex items-center justify-end gap-2 whitespace-nowrap">
+                            ${canEditDetails ? `
+                                <a href="/mobilization/request-details/${req._id}#edit-application" class="bg-blue-600/15 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition inline-flex items-center gap-1">
+                                    Edit
+                                </a>
+                            ` : ''}
                             <a href="/mobilization/request-details/${req._id}" class="bg-blue-600/15 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition inline-flex items-center gap-1">
                                 <span>📄</span> Details
                             </a>
@@ -448,11 +500,26 @@
             });
         }
 
-        function triggerFileResubmitPrompt(requestId, targetGateField, employeeName) {
+        function triggerFileResubmitPrompt(requestId, targetGateField) {
+            const request = allRequests.find(item => item._id === requestId);
             document.getElementById('resubmitTargetRequestId').value = requestId;
             document.getElementById('resubmitTargetGateField').value = targetGateField;
-            document.getElementById('resubmitWorkerNameHeader').innerText = employeeName || 'Employee';
-            document.getElementById('resubmitTargetGateLabel').innerText = `Gate Requiring New PDF: ${targetGateField.toUpperCase()}`;
+            document.getElementById('resubmitWorkerNameHeader').innerText = request ? request.employee_name || 'Employee' : 'Employee';
+            const documentLabels = {
+                medical_file: 'Medical certificate',
+                hse_file: 'Safety clearance',
+                wqt_file: 'Welder qualification'
+            };
+            document.getElementById('resubmitTargetGateLabel').innerText = `Document to replace: ${documentLabels[targetGateField] || 'Required document'}`;
+            const commentFields = {
+                medical_file: 'medical_comment',
+                hse_file: 'hse_comment',
+                wqt_file: 'wqt_comment'
+            };
+            const rawComment = request && commentFields[targetGateField] ? request[commentFields[targetGateField]] : '';
+            const comment = window.SASUserMessages.formatReviewerComment(rawComment);
+            document.getElementById('resubmitReviewerCommentLabel').innerText = `${documentLabels[targetGateField] || 'Review'} comment`;
+            document.getElementById('resubmitReviewerComment').innerText = comment || 'No comment was added. Please contact the review team before resubmitting.';
             document.getElementById('resubmit_file_input').value = '';
             const modal = document.getElementById('resubmitFileModal');
             if (modal) {
@@ -480,6 +547,10 @@
                 showAlert('Please select a PDF document first.', 'error');
                 return;
             }
+            if (fileInput.files[0].size > 5 * 1024 * 1024) {
+                showAlert('This PDF is larger than 5 MB. Please choose a smaller file and try again.', 'error');
+                return;
+            }
 
             const formData = new FormData();
             formData.append('targetField', targetField);
@@ -495,7 +566,7 @@
                 if (!res.ok) throw new Error(data.message || 'File correction submission failed.');
 
                 closeResubmitModal();
-                showAlert('Correction document submitted successfully! Gate reset to Pending.', 'success');
+                showAlert('Corrected document sent to the reviewer.', 'success');
                 loadSupplierDashboard();
             } catch (err) {
                 showAlert(err.message, 'error');

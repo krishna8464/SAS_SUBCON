@@ -13,8 +13,13 @@ const { authMiddleware } = require("../middleware/auth");
 const { authorizeAnyPagePermission, authorizePagePermission, authorizeRoles, loadAccessContext } = require("../middleware/role_access");
 const { getAccessiblePages, getPermissionSnapshot, listRoleOptions } = require("../services/access_control_service");
 const { PAGE_CATALOG } = require("../config/page_permissions");
+const { getNotifications, markNotificationRead, markAllNotificationsRead } = require("../controllers/notification_controller");
 
 const Userroute = express.Router();
+
+Userroute.get("/notifications", authMiddleware, getNotifications);
+Userroute.put("/notifications/read-all", authMiddleware, markAllNotificationsRead);
+Userroute.put("/notifications/:id/read", authMiddleware, markNotificationRead);
 
 // 1. FRONTEND WORKSPACE PAGE RENDERING VIEWS REROUTES
 Userroute.get("/login-page", (req, res) => {
@@ -22,21 +27,24 @@ Userroute.get("/login-page", (req, res) => {
 });
 
 Userroute.get("/dashboard-view", authMiddleware, loadAccessContext, (req, res) => {
-    const role = req.user.role;
+    const role = String(req.user.role || "").trim().toUpperCase();
     const context = req.accessContext;
+    const pagePermissions = getPermissionSnapshot(context);
+    const canView = (pageKey) => Array.isArray(pagePermissions[pageKey])
+        && pagePermissions[pageKey].includes("view");
     const dynamicallyConfigured = context.isCustomRole
         || context.roleConfigured
         || Object.keys(context.userOverrides).length > 0;
 
-    if (!dynamicallyConfigured) {
-        if (role === 'SUPPLIER') return res.redirect('/mobilization/portal');
-        if (role === 'SITE_MEDIC') return res.redirect('/admin-review/medic-deck');
-        if (role === 'SITE_HSE') return res.redirect('/admin-review/hse-deck');
-        if (role === 'SITE_MANAGER') return res.redirect('/site/manage-sites');
-        if (role === 'GM') return res.redirect('/admin-review/report');
+    if (role === "SUPPLIER" && canView("mobilization")) return res.redirect("/mobilization/portal");
+    if (role === "SITE_MEDIC" && canView("medical-review")) return res.redirect("/admin-review/medic-deck");
+    if (role === "SITE_HSE" && canView("hse-review")) return res.redirect("/admin-review/hse-deck");
+    if (role === "SITE_MANAGER" && (canView("site-management") || canView("site-roster"))) {
+        return res.redirect("/site/manage-sites");
     }
+    if (role === "GM" && canView("reports")) return res.redirect("/admin-review/report");
 
-    if (dynamicallyConfigured || ['HO', 'ERP_TEAM', 'DEVELOPER'].includes(role)) {
+    if (dynamicallyConfigured || ["HO", "ERP_TEAM", "DEVELOPER"].includes(role)) {
         return res.render('dashboard', {
             role,
             user: req.user,

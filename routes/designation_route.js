@@ -12,7 +12,7 @@ Designationroute.get("/manage-designations", authMiddleware, authorizeRoles('DEV
 Designationroute.post("/create", authMiddleware, authorizeRoles('DEVELOPER'), createDesignation);
 Designationroute.get("/all", authMiddleware, authorizeAnyPagePermission(
     ["designation-management", "mobilization"],
-    "view",
+    ["view", "create"],
     ["DEVELOPER", "SUPPLIER"]
 ), getAllDesignations);
 Designationroute.get("/:id", authMiddleware, authorizeRoles('DEVELOPER'), getDesignationById);

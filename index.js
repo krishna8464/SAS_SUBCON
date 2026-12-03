@@ -7,6 +7,8 @@ const { Designationroute } = require("./routes/designation_route");
 const { Mobilizationroute } = require("./routes/mobilization_route");
 const { AdminReviewRoute } = require("./routes/admin_review_route");
 const { startDocumentRetentionService } = require("./utils/document_purger");
+const { startSlaEscalationService } = require("./utils/sla_service");
+const { activateLegacyProfilesWithJoiningDates } = require("./utils/legacy_profile_activation");
 const mongoose = require("mongoose");
 
 require("dotenv").config();
@@ -131,9 +133,13 @@ if (process.env.NODE_ENV !== "test") {
             console.log("server is connect to DB");
             console.log(`server is connected to ${PORT}`);
             
+            activateLegacyProfilesWithJoiningDates().catch(error => {
+                console.error("Legacy employee activation migration failed:", error.message);
+            });
             // Start durable document retention service (survives restarts via purgeScheduledAt)
             startDocumentRetentionService();
             console.log("Document retention sweep service started (runs hourly).");
+            startSlaEscalationService();
         } catch (error) {
             console.log(error);
             console.log("Not able to connect to DB");

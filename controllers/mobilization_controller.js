@@ -1,7 +1,13 @@
 const { purgeWorkforceBinaryFiles } = require("../utils/document_purger"); // 🌟 CRITICAL FIX: Links your background cleanup function!
 const MobilizationRequest = require("../models/mobilization_request");
+const MobilizationDraft = require("../models/mobilization_draft");
+const SubcontractorEmployee = require("../models/subcontractor_employee");
 const Designation = require("../models/designation");
 const Blacklist = require("../models/blacklist");
+const Supplier = require("../models/supplier");
+const { civilIdMatchRegex, normalizeCivilId } = require("../utils/civil_id");
+const { transitionApplicationStage } = require("../utils/application_stage");
+const { dispatchInAppNotification, notifyRequestReviewers } = require("../utils/notification_service");
 const mongoose = require("mongoose");
 const fs = require("fs");
 const path = require("path");
@@ -13,6 +19,90 @@ const BULK_COLUMNS = [
     "civil_id", "employee_name", "nationality", "dob", "mobile_number", "civil_expiry",
     "designation_title", "site_code", "accommodation_type", "sponsor_company", "urgency", "remarks"
 ];
+
+function normalizeBulkHeader(value) {
+    const header = String(value || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+    const aliases = {
+        civilid: "civil_id",
+        civil_id_number: "civil_id",
+        civil_id_no: "civil_id",
+        civil_expire: "civil_expiry",
+        civil_expiry_date: "civil_expiry",
+        civil_expire_date: "civil_expiry",
+        employee: "employee_name",
+        mobile: "mobile_number",
+        designation: "designation_title",
+        trade: "designation_title",
+        site: "site_code",
+        accommodation: "accommodation_type"
+    };
+    return aliases[header] || header;
+}
+
+function parseCivilIdExcelCell(cell) {
+    if (!cell || cell.v === undefined || cell.v === null || cell.v === "") return { value: "", issue: "" };
+    if (cell.f) return { value: "", issue: "Civil ID must be entered as a fixed value, not an Excel formula" };
+    if (cell.t === "d" || cell.v instanceof Date) {
+        return { value: "", issue: "Civil ID was formatted as a date; format the Excel cell as Text and re-enter it" };
+    }
+
+    if (cell.t === "n") {
+        const numericValue = Number(cell.v);
+        if (!Number.isSafeInteger(numericValue)) {
+            return { value: "", issue: "Civil ID numeric value may have lost digits; format the Excel cell as Text and re-enter it" };
+        }
+        const formattedValue = XLSX.utils.format_cell(cell).trim();
+        if (/^\d+$/.test(formattedValue) && formattedValue.length >= String(numericValue).length) {
+            return { value: formattedValue, issue: "" };
+        }
+        return { value: String(numericValue), issue: "" };
+    }
+
+    const textValue = String(cell.v).trim();
+    if (/^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(textValue)) {
+        return { value: "", issue: "Civil ID is in scientific notation; format the Excel cell as Text and re-enter it" };
+    }
+    return { value: textValue, issue: "" };
+}
+
+function readBulkExcelRows(worksheet) {
+    if (!worksheet || !worksheet["!ref"]) return { rows: [], headerError: "The Excel worksheet has no readable cells." };
+    const range = XLSX.utils.decode_range(worksheet["!ref"]);
+    const headerRow = range.s.r;
+    const headers = [];
+    for (let column = range.s.c; column <= range.e.c; column += 1) {
+        const cell = worksheet[XLSX.utils.encode_cell({ r: headerRow, c: column })];
+        headers.push(normalizeBulkHeader(cell ? cell.v : ""));
+    }
+    const civilIdColumn = headers.indexOf("civil_id");
+    const rows = [];
+
+    for (let rowNumber = headerRow + 1; rowNumber <= range.e.r; rowNumber += 1) {
+        const row = { __excelRow: rowNumber + 1 };
+        let hasValue = false;
+        for (let offset = 0; offset < headers.length; offset += 1) {
+            const header = headers[offset];
+            const column = range.s.c + offset;
+            const cell = worksheet[XLSX.utils.encode_cell({ r: rowNumber, c: column })];
+            if (!header || !cell) continue;
+            const value = header === "civil_id"
+                ? parseCivilIdExcelCell(cell)
+                : cell.v;
+            if (header === "civil_id") {
+                row.civil_id = value.value;
+                row.__civilIdIssue = value.issue;
+            } else {
+                row[header] = value === undefined || value === null ? "" : value;
+            }
+            if (cell.v !== undefined && cell.v !== null && String(cell.v).trim() !== "") hasValue = true;
+        }
+        if (hasValue) {
+            if (civilIdColumn < 0) row.__civilIdIssue = "Missing Civil ID column";
+            rows.push(row);
+        }
+    }
+    return { rows, headerError: "" };
+}
 
 const normalizeDate = (value) => {
     if (value instanceof Date) return value;
@@ -59,6 +149,25 @@ function canAccessMobilizationRequest(user, request) {
         && String(requestSupplierId) === String(supplierId);
 }
 
+function recordDocumentVersion(request, gate, fileUrl, actor, uploadedAt) {
+    if (!fileUrl) return;
+    if (!Array.isArray(request.document_history)) request.document_history = [];
+    if (request.document_history.some(entry => entry.gate === gate && entry.file_url === fileUrl)) return;
+
+    const version = request.document_history
+        .filter(entry => entry.gate === gate)
+        .reduce((highest, entry) => Math.max(highest, Number(entry.version) || 0), 0) + 1;
+    const actorId = actor && (actor.id || actor.userid);
+    request.document_history.push({
+        gate,
+        file_url: fileUrl,
+        version,
+        uploaded_at: uploadedAt || new Date(),
+        uploaded_by: actorId && mongoose.Types.ObjectId.isValid(String(actorId)) ? actorId : null,
+        uploader_label: actor && (actor.name || actor.role) ? (actor.name || actor.role) : "Supplier"
+    });
+}
+
 const createMobilizationRequest = async (req, res) => {
     const temporaryFilesToCleanup = [];
 
@@ -66,22 +175,20 @@ const createMobilizationRequest = async (req, res) => {
         const { 
             civil_id, employee_name, nationality, dob, mobile_number, 
             designation_id, civil_expire, accommodation_type, target_site_id, 
-            sponsor_company, urgency, remarks 
+            sub_company_id: selectedSubcontractorId, sponsor_company, urgency, remarks
         } = req.body;
 
-        const supplierId =
-            req.user.supplier_id || 
-            req.user.supplierId || 
-            req.user.sub_company_id;
-        const sub_company_id = supplierId || (
-            req.user.isCustomRole ? req.body.sub_company_id : req.user.id || req.user.userid
-        );
+        const isSupplierScoped = req.user.scopeType === "supplier" || req.user.role === "SUPPLIER";
+        const supplierId = isSupplierScoped
+            ? req.user.supplier_id || req.user.supplierId || req.user.sub_company_id
+            : selectedSubcontractorId;
 
-        if (!sub_company_id) {
-            return res.status(400).json({ message: "Select a supplier for this mobilization request." });
-        }
-        if (req.user.isCustomRole && req.user.scopeType !== "supplier" && !req.body.sub_company_id) {
-            return res.status(403).json({ message: "This role must be supplier-scoped or select a supplier to submit workers." });
+        if (!supplierId) {
+            return res.status(400).json({
+                message: isSupplierScoped
+                    ? "The supplier account is not linked to a company. Contact an administrator."
+                    : "Select the contract / hiring company for this worker."
+            });
         }
 
         if (!civil_id || !employee_name || !nationality || !dob || !mobile_number || !designation_id || !civil_expire || !accommodation_type || !target_site_id || !sponsor_company) {
@@ -91,8 +198,12 @@ const createMobilizationRequest = async (req, res) => {
             && String(target_site_id) !== String(req.user.site_id)) {
             return res.status(403).json({ message: "The selected site is outside your assigned scope." });
         }
-        if (!mongoose.Types.ObjectId.isValid(String(sub_company_id))) {
-            return res.status(400).json({ message: "Choose a valid supplier." });
+        if (!mongoose.Types.ObjectId.isValid(String(supplierId))) {
+            return res.status(400).json({ message: "Choose a valid contract / hiring company." });
+        }
+        const contractCompany = await Supplier.findOne({ _id: supplierId, status: "Active" }).select("_id");
+        if (!contractCompany) {
+            return res.status(400).json({ message: "The selected contract / hiring company is not active." });
         }
 
         // 🌟 SAFETY GUARD A: Ensure req.files handles are populated by Multer fields middleware
@@ -149,15 +260,16 @@ const createMobilizationRequest = async (req, res) => {
             assignedWqtStatus = "Pending";
         }
 
-        const cleanCivilId = civil_id.trim();
-        const isBlacklisted = await Blacklist.findOne({ civil_id: cleanCivilId });
+        const cleanCivilId = normalizeCivilId(civil_id);
+        if (!cleanCivilId) return res.status(400).json({ message: "Enter a valid Civil ID." });
+        const isBlacklisted = await Blacklist.findOne({ civil_id: civilIdMatchRegex(cleanCivilId) });
         if (isBlacklisted) {
             return res.status(403).json({ message: `Deployment Blocked! Employee is blacklisted.` });
         }
 
         const activeQueueCheck = await MobilizationRequest.findOne({ 
-            civil_id: cleanCivilId, 
-            status: { $in: ["Under Review", "Resubmit Required"] } 
+            civil_id: civilIdMatchRegex(cleanCivilId),
+            status: { $in: ["Under Review", "Pending HO Approval", "Pending Site Admin", "Resubmit Required"] }
         });
         
         if (activeQueueCheck) {
@@ -168,8 +280,9 @@ const createMobilizationRequest = async (req, res) => {
             action: "Submitted",
             by_user: req.user.userid || req.user.id || "Supplier Portal",
             timestamp: new Date().toISOString(),
-            notes: `Initial package cataloged with physical documents.`
+            notes: "Worker application and required documents submitted."
         };
+        const initialStageTimestamp = new Date();
 
         const newRequest = new MobilizationRequest({
             civil_id: cleanCivilId,
@@ -179,7 +292,7 @@ const createMobilizationRequest = async (req, res) => {
             mobile_number: mobile_number.trim(),
             designation_id: new mongoose.Types.ObjectId(designation_id),
             target_site_id: new mongoose.Types.ObjectId(target_site_id),
-            sub_company_id: new mongoose.Types.ObjectId(sub_company_id), 
+            sub_company_id: contractCompany._id,
             civil_expire: new Date(civil_expire),
             accommodation_type,
             sponsor_company: sponsor_company.trim(),
@@ -192,11 +305,21 @@ const createMobilizationRequest = async (req, res) => {
             hse_status: "Pending",
             wqt_status: assignedWqtStatus,
             status: "Under Review", 
+            current_stage: "Site Reviews",
+            stage_started_at: initialStageTimestamp,
+            stage_history: [{ stage: "Site Reviews", entered_at: initialStageTimestamp }],
             urgency: urgency || "Normal", 
             submission_history: [initialLogEntry]
         });
 
+        recordDocumentVersion(newRequest, "medical", medical_file_url, req.user);
+        recordDocumentVersion(newRequest, "hse", hse_file_url, req.user);
+        recordDocumentVersion(newRequest, "wqt", verifiedWqtUrl, req.user);
         await newRequest.save();
+        dispatchInAppNotification(
+            notifyRequestReviewers(newRequest, `request:${newRequest._id}:submitted`, `${newRequest.employee_name}'s application is ready for required site reviews.`),
+            "new submission"
+        );
 
         temporaryFilesToCleanup.forEach(filePath => {
             if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
@@ -208,8 +331,84 @@ const createMobilizationRequest = async (req, res) => {
         temporaryFilesToCleanup.forEach(filePath => {
             if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
         });
-        console.error("CRITICAL PACKET DISPATCH FAILURE LOG:", error);
-        res.status(500).json({ message: "Error compiling mobilization record", error: error.message });
+        console.error("Worker application submission failed:", error);
+        res.status(500).json({
+            message: "We couldn't submit this worker application. Please check the details and documents, then try again."
+        });
+    }
+};
+
+const getMobilizationDraft = async (req, res) => {
+    try {
+        const userId = req.user.id || req.user.userid;
+        if (!userId) return res.status(401).json({ message: "Sign in again to access your saved draft." });
+        const draft = await MobilizationDraft.findOne({ user_id: userId })
+            .select("values updatedAt")
+            .lean();
+        return res.status(200).json({ draft: draft || null });
+    } catch (error) {
+        console.error("Mobilization draft lookup failed:", error.name || "UnknownError");
+        return res.status(500).json({ message: "We couldn't load your saved draft. Please try again." });
+    }
+};
+
+const saveMobilizationDraft = async (req, res) => {
+    const fieldLimits = {
+        civil_id: 40,
+        employee_name: 120,
+        nationality: 80,
+        dob: 20,
+        mobile_number: 40,
+        civil_expire: 20,
+        designation_id: 40,
+        accommodation_type: 10,
+        target_site_id: 40,
+        sub_company_id: 40,
+        sponsor_company: 120,
+        urgency: 40,
+        remarks: 1000
+    };
+
+    try {
+        const userId = req.user.id || req.user.userid;
+        if (!userId) return res.status(401).json({ message: "Sign in again to save a draft." });
+        const input = req.body && req.body.values;
+        if (!input || typeof input !== "object" || Array.isArray(input)) {
+            return res.status(400).json({ message: "Draft details are missing or invalid." });
+        }
+
+        const values = {};
+        for (const [field, limit] of Object.entries(fieldLimits)) {
+            if (!Object.prototype.hasOwnProperty.call(input, field)) continue;
+            if (typeof input[field] !== "string" || input[field].length > limit) {
+                return res.status(400).json({ message: "One or more draft fields are invalid or too long." });
+            }
+            values[field] = input[field];
+        }
+
+        const supplierId = req.user.supplier_id || req.user.supplierId || null;
+        const draft = await MobilizationDraft.findOneAndUpdate(
+            { user_id: userId },
+            { $set: { values, supplier_id: supplierId } },
+            { returnDocument: "after", upsert: true, runValidators: true, setDefaultsOnInsert: true }
+        ).select("values updatedAt");
+
+        return res.status(200).json({ message: "Draft saved. Uploaded PDFs are not included.", draft });
+    } catch (error) {
+        console.error("Mobilization draft save failed:", error.name || "UnknownError");
+        return res.status(500).json({ message: "We couldn't save your draft. Please try again." });
+    }
+};
+
+const deleteMobilizationDraft = async (req, res) => {
+    try {
+        const userId = req.user.id || req.user.userid;
+        if (!userId) return res.status(401).json({ message: "Sign in again to clear your saved draft." });
+        await MobilizationDraft.findOneAndDelete({ user_id: userId });
+        return res.status(200).json({ message: "Saved draft cleared." });
+    } catch (error) {
+        console.error("Mobilization draft clear failed:", error.name || "UnknownError");
+        return res.status(500).json({ message: "We couldn't clear the saved draft. Please try again." });
     }
 };
 
@@ -319,8 +518,16 @@ const dropMobilizationRequest = async (req, res) => {
         if (request.wqt_file_url && typeof request.wqt_file_url === 'string' && request.wqt_file_url.includes("/")) {
             filesToPurge.push(request.wqt_file_url);
         }
+        if (Array.isArray(request.document_history)) {
+            request.document_history.forEach(entry => {
+                if (entry.file_url && typeof entry.file_url === "string" && entry.file_url.includes("/")) {
+                    filesToPurge.push(entry.file_url);
+                }
+            });
+        }
 
         request.status = "Cancelled";
+        transitionApplicationStage(request, "Closed");
         if (withdrawComment) {
             request.withdrawal_comment = withdrawComment;
             request.rejection_remarks = withdrawComment;
@@ -361,7 +568,7 @@ const dropMobilizationRequest = async (req, res) => {
         );
 
         // AUTOMATED CASCADE ACTION: Wipes files safely with zero unhandled crash variables
-        await purgeWorkforceBinaryFiles(filesToPurge);
+        await purgeWorkforceBinaryFiles([...new Set(filesToPurge)]);
 
         try {
             const { broadcastGateEvent } = require("../utils/socket_service");
@@ -395,40 +602,50 @@ const resubmitMobilizationDocuments = async (req, res) => {
         const request = await MobilizationRequest.findOne(getScopedMobilizationQuery(req, currentId));
         if (!request) return res.status(404).json({ message: "Mobilization worker file parameters not found or access unauthorized." });
 
-        const updateFields = { status: "Under Review" }; // Re-inject document straight back into initial site reviewers queue
-        let notesText = "Amended compliance documentation package uploaded by subcontractor: ";
+        const updateFields = { status: "Under Review" };
+        let notesText = "Updated documents submitted by the supplier for review.";
 
         // SCENARIO WORKFLOW PATH A: Re-submit corrections for BOTH Medic and HSE issues
         if (request.status === "Resubmit for Both") {
             if (!medical_file_url || !hse_file_url) {
                 return res.status(400).json({ message: "Both updated Medical certificate and HSE compliance document files are required to complete re-submission." });
             }
+            recordDocumentVersion(request, "medical", request.medical_file_url, { name: "Original submission" }, request.createdAt);
+            recordDocumentVersion(request, "medical", medical_file_url, req.user);
+            recordDocumentVersion(request, "hse", request.hse_file_url, { name: "Original submission" }, request.createdAt);
+            recordDocumentVersion(request, "hse", hse_file_url, req.user);
             updateFields.medical_file_url = medical_file_url;
-            updateFields.medical_comment = "Amended File Uploaded - Pending Re-evaluation";
+            updateFields.medical_comment = "Updated document submitted; awaiting review.";
             updateFields.hse_file_url = hse_file_url;
-            updateFields.hse_comment = "Amended File Uploaded - Pending Re-evaluation";
-            notesText += "[Both Medical & HSE Files Re-uploaded]";
+            updateFields.hse_comment = "Updated document submitted; awaiting review.";
+            notesText = "Updated medical and safety documents submitted for review.";
         }
         // SCENARIO WORKFLOW PATH B: Re-submit corrections for Medical certificates issues only
         else if (request.status === "Resubmit for Medic") {
             if (!medical_file_url) return res.status(400).json({ message: "Updated Medical certificate file attachment is mandatory to execute re-submission parameters." });
+            recordDocumentVersion(request, "medical", request.medical_file_url, { name: "Original submission" }, request.createdAt);
+            recordDocumentVersion(request, "medical", medical_file_url, req.user);
             updateFields.medical_file_url = medical_file_url;
-            updateFields.medical_comment = "Amended File Uploaded - Pending Re-evaluation";
-            notesText += "[Medical Certificate File Re-uploaded]";
+            updateFields.medical_comment = "Updated document submitted; awaiting review.";
+            notesText = "Updated medical certificate submitted for review.";
         }
         // SCENARIO WORKFLOW PATH C: Re-submit corrections for Safety HSE certificates issues only
         else if (request.status === "Resubmit for HSE") {
             if (!hse_file_url) return res.status(400).json({ message: "Updated HSE safety compliance file attachment is mandatory to execute re-submission parameters." });
+            recordDocumentVersion(request, "hse", request.hse_file_url, { name: "Original submission" }, request.createdAt);
+            recordDocumentVersion(request, "hse", hse_file_url, req.user);
             updateFields.hse_file_url = hse_file_url;
-            updateFields.hse_comment = "Amended File Uploaded - Pending Re-evaluation";
-            notesText += "[HSE Safety Document File Re-uploaded]";
+            updateFields.hse_comment = "Updated document submitted; awaiting review.";
+            notesText = "Updated safety document submitted for review.";
         }
         // SCENARIO WORKFLOW PATH D: Re-submit corrections for Welder specialized WQT card issues only
         else if (request.status === "Resubmit for WQT") {
             if (!wqt_file_url) return res.status(400).json({ message: "Updated Welder Qualification Test (WQT) card file attachment is mandatory to execute welder re-submission parameters." });
+            recordDocumentVersion(request, "wqt", request.wqt_file_url, { name: "Original submission" }, request.createdAt);
+            recordDocumentVersion(request, "wqt", wqt_file_url, req.user);
             updateFields.wqt_file_url = wqt_file_url;
-            updateFields.wqt_comment = "Amended WQT Card Uploaded - Pending Re-evaluation";
-            notesText += "[Welder WQT Certification Card Re-uploaded]";
+            updateFields.wqt_comment = "Updated document submitted; awaiting review.";
+            notesText = "Updated welder qualification document submitted for review.";
         }
 
         const updatedHistory = [...request.submission_history, {
@@ -437,17 +654,265 @@ const resubmitMobilizationDocuments = async (req, res) => {
             timestamp: new Date().toISOString(),
             notes: notesText
         }];
+        transitionApplicationStage(request, "Site Reviews");
+        updateFields.document_history = request.document_history;
         updateFields.submission_history = updatedHistory;
+        updateFields.current_stage = request.current_stage;
+        updateFields.stage_started_at = request.stage_started_at;
+        updateFields.stage_history = request.stage_history;
 
         const updatedRequest = await MobilizationRequest.findByIdAndUpdate(
             currentId,
             { $set: updateFields },
-            { new: true }
+            { returnDocument: "after" }
         );
+        if (updatedRequest) {
+            dispatchInAppNotification(
+                notifyRequestReviewers(updatedRequest, `request:${updatedRequest._id}:resubmitted:${updatedRequest.submission_history.length}`, `${updatedRequest.employee_name}'s corrected documents are ready for review.`),
+                "supplier resubmission"
+            );
+        }
 
-        res.status(200).json({ message: "Application package successfully returned to evaluation review queue tracks!", request: updatedRequest });
+        res.status(200).json({ message: "Updated documents sent to the review team.", request: updatedRequest });
     } catch (error) {
-        res.status(500).json({ message: "Error processing document amendment re-submission loop actions", error: error.message });
+        console.error("Worker document resubmission failed:", error);
+        res.status(500).json({
+            message: "We couldn't send the updated documents for review. Please try again."
+        });
+    }
+};
+
+const updateMobilizationApplication = async (req, res) => {
+    try {
+        const hasMobilizationEdit = req.user.pagePermissions
+            && Array.isArray(req.user.pagePermissions.mobilization)
+            && req.user.pagePermissions.mobilization.includes("edit");
+        if (!hasMobilizationEdit || !["global", "supplier", "site"].includes(req.user.scopeType)) {
+            return res.status(403).json({ message: "You do not have edit access within this application's scope." });
+        }
+
+        const request = await MobilizationRequest.findOne(
+            getScopedMobilizationQuery(req.user, req.params.id)
+        )
+            .populate("designation_id", "title status")
+            .populate("target_site_id", "site_name status");
+        if (!request) {
+            return res.status(404).json({ message: "Application not found in your account." });
+        }
+        if (["Approved", "Rejected", "Cancelled"].includes(request.status)) {
+            return res.status(409).json({ message: "This application is closed and can no longer be edited." });
+        }
+
+        const body = req.body || {};
+        const requiredTextFields = [
+            "employee_name",
+            "civil_id",
+            "nationality",
+            "mobile_number",
+            "sponsor_company"
+        ];
+        for (const field of requiredTextFields) {
+            if (typeof body[field] !== "string" || !body[field].trim()) {
+                return res.status(400).json({ message: "Complete all required worker details before saving." });
+            }
+        }
+        const textLimits = {
+            employee_name: 120,
+            civil_id: 40,
+            nationality: 80,
+            mobile_number: 40,
+            sponsor_company: 120
+        };
+        if (Object.keys(textLimits).some(field => body[field].trim().length > textLimits[field])) {
+            return res.status(400).json({ message: "One or more worker details are too long. Shorten them and try again." });
+        }
+        if (typeof body.remarks === "string" && body.remarks.length > 1000) {
+            return res.status(400).json({ message: "Remarks must be 1,000 characters or fewer." });
+        }
+
+        const accommodationTypes = ["1SS", "2SS", "3SS", "1JS", "2JS", "3JS"];
+        const urgencyTypes = ["Normal", "Urgent", "Critical Emergency"];
+        if (!accommodationTypes.includes(body.accommodation_type)) {
+            return res.status(400).json({ message: "Choose a valid accommodation type." });
+        }
+        if (!urgencyTypes.includes(body.urgency)) {
+            return res.status(400).json({ message: "Choose a valid application priority." });
+        }
+        if (!mongoose.Types.ObjectId.isValid(String(body.designation_id || ""))
+            || !mongoose.Types.ObjectId.isValid(String(body.target_site_id || ""))) {
+            return res.status(400).json({ message: "Choose a valid trade and work site." });
+        }
+
+        const dob = normalizeDate(body.dob);
+        const civilExpire = normalizeDate(body.civil_expire);
+        if (!dob || !civilExpire || dob >= new Date()) {
+            return res.status(400).json({ message: "Enter a valid date of birth and Civil ID expiry date." });
+        }
+
+        const cleanCivilId = normalizeCivilId(body.civil_id);
+        if (!cleanCivilId) return res.status(400).json({ message: "Enter a valid Civil ID." });
+        const civilIdChanged = cleanCivilId !== normalizeCivilId(request.civil_id);
+        if (civilIdChanged) {
+            const isBlacklisted = await Blacklist.exists({ civil_id: civilIdMatchRegex(cleanCivilId) });
+            if (isBlacklisted) {
+                return res.status(400).json({ message: "This Civil ID cannot be submitted. Contact your administrator." });
+            }
+        }
+
+        const [designation, site] = await Promise.all([
+            Designation.findById(body.designation_id),
+            Site.findById(body.target_site_id)
+        ]);
+        if (!designation || designation.status === "Inactive") {
+            return res.status(400).json({ message: "Choose an active trade." });
+        }
+        if (!site || site.status !== "Active") {
+            return res.status(400).json({ message: "Choose an active work site." });
+        }
+        if (req.user.scopeType === "site"
+            && String(site._id) !== String(req.user.site_id || req.user.siteId || "")) {
+            return res.status(403).json({ message: "You can only keep this application assigned to your own site." });
+        }
+
+        if (civilIdChanged) {
+            const duplicateOpenRequest = await MobilizationRequest.exists({
+                _id: { $ne: request._id },
+                civil_id: civilIdMatchRegex(cleanCivilId),
+                status: { $in: ["Under Review", "Pending HO Approval", "Pending Site Admin", "Resubmit Required"] }
+            });
+            if (duplicateOpenRequest) {
+                return res.status(409).json({ message: "Another application for this Civil ID is already in progress." });
+            }
+        }
+
+        const isWelder = /welder/i.test(designation.title || "");
+        if (isWelder && !request.wqt_file_url) {
+            return res.status(400).json({ message: "This trade requires a Welder Qualification PDF. Upload that document before changing the trade." });
+        }
+
+        const oldValues = {
+            employee_name: request.employee_name,
+            civil_id: request.civil_id,
+            nationality: request.nationality,
+            dob: request.dob,
+            mobile_number: request.mobile_number,
+            civil_expire: request.civil_expire,
+            designation_id: request.designation_id && request.designation_id._id,
+            target_site_id: request.target_site_id && request.target_site_id._id,
+            accommodation_type: request.accommodation_type,
+            sponsor_company: request.sponsor_company,
+            urgency: request.urgency,
+            remarks: request.remarks || ""
+        };
+        const newValues = {
+            employee_name: body.employee_name.trim(),
+            civil_id: cleanCivilId,
+            nationality: body.nationality.trim(),
+            dob,
+            mobile_number: body.mobile_number.trim(),
+            civil_expire: civilExpire,
+            designation_id: designation._id,
+            target_site_id: site._id,
+            accommodation_type: body.accommodation_type,
+            sponsor_company: body.sponsor_company.trim(),
+            urgency: body.urgency,
+            remarks: typeof body.remarks === "string" ? body.remarks.trim() : ""
+        };
+        const fields = [
+            ["employee_name", "Worker name"],
+            ["civil_id", "Civil ID"],
+            ["nationality", "Nationality"],
+            ["dob", "Date of birth"],
+            ["mobile_number", "Mobile number"],
+            ["civil_expire", "Civil ID expiry"],
+            ["designation_id", "Trade"],
+            ["target_site_id", "Work site"],
+            ["accommodation_type", "Accommodation"],
+            ["sponsor_company", "Visa sponsor"],
+            ["urgency", "Priority"],
+            ["remarks", "Remarks"]
+        ];
+        const changedFields = [];
+        const auditChanges = [];
+        const dateFields = new Set(["dob", "civil_expire"]);
+        const idFields = new Set(["designation_id", "target_site_id"]);
+        const displayValue = (field, value) => {
+            if (dateFields.has(field)) {
+                const date = value instanceof Date ? value : new Date(value);
+                return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+            }
+            if (field === "civil_id") return `ending ${String(value || "").slice(-4)}`;
+            if (field === "designation_id") {
+                return String(value || "") === String(designation._id)
+                    ? (designation.title || "selected trade")
+                    : (request.designation_id.title || "previous trade");
+            }
+            if (field === "target_site_id") {
+                return String(value || "") === String(site._id)
+                    ? (site.site_name || "selected site")
+                    : (request.target_site_id.site_name || "previous site");
+            }
+            return String(value || "").trim() || "blank";
+        };
+
+        for (const [field, label] of fields) {
+            const oldValue = oldValues[field];
+            const newValue = newValues[field];
+            const oldComparison = idFields.has(field)
+                ? String(oldValue || "")
+                : dateFields.has(field)
+                    ? displayValue(field, oldValue)
+                    : String(oldValue || "").trim();
+            const newComparison = idFields.has(field)
+                ? String(newValue || "")
+                : dateFields.has(field)
+                    ? displayValue(field, newValue)
+                    : String(newValue || "").trim();
+            if (oldComparison === newComparison) continue;
+
+            changedFields.push(field);
+            auditChanges.push(`${label}: ${displayValue(field, oldValue)} to ${displayValue(field, newValue)}`);
+            request[field] = newValue;
+        }
+
+        if (!changedFields.length) {
+            return res.status(200).json({ message: "No application details were changed.", request });
+        }
+
+        const requiresReviewReset = changedFields.some(field =>
+            ["employee_name", "civil_id", "dob", "designation_id", "target_site_id"].includes(field)
+        );
+        if (requiresReviewReset) {
+            request.medical_status = "Pending";
+            request.medical_comment = "Worker details changed. Please check the medical document again.";
+            request.hse_status = "Pending";
+            request.hse_comment = "Worker details changed. Please check the safety document again.";
+            request.wqt_status = isWelder ? "Pending" : "Not Required";
+            request.wqt_comment = isWelder
+                ? "Worker details changed. Please check the qualification document again."
+                : "Not required for this trade.";
+            request.status = "Under Review";
+            transitionApplicationStage(request, "Site Reviews");
+        }
+
+        const historyNote = `Application details updated: ${auditChanges.join("; ")}.${requiresReviewReset ? " Medical, safety, and applicable qualification reviews were reopened." : ""}`;
+        request.submission_history.push({
+            action: "Application Updated",
+            by_user: req.user.id || req.user.userid || "Application user",
+            timestamp: new Date().toISOString(),
+            notes: historyNote
+        });
+        await request.save();
+
+        return res.status(200).json({
+            message: requiresReviewReset
+                ? "Application updated. The relevant reviews have been reopened, and the change is recorded in its activity history."
+                : "Application updated and recorded in its activity history.",
+            request
+        });
+    } catch (error) {
+        console.error("Application details update failed:", error);
+        return res.status(500).json({ message: "We couldn't update this application. Please try again." });
     }
 };
 
@@ -493,15 +958,16 @@ const getRequestDetailedContext = async (req, res) => {
 
         const SubcontractorEmployee = require("../models/subcontractor_employee");
         let activeConflict = null;
-        if (requestDoc.civil_id) {
-            const targetSiteId = requestDoc.target_site_id ? requestDoc.target_site_id._id : null;
+        const canCheckHoCivilIdConflict = req.user.scopeType === "global"
+            && ["HO", "ERP_TEAM", "DEVELOPER"].includes(req.user.role)
+            && requestDoc.status === "Pending HO Approval";
+        if (canCheckHoCivilIdConflict && requestDoc.civil_id) {
             const conflictQuery = {
-                civil_id: requestDoc.civil_id.trim(),
-                employment_status: "Active"
+                civil_id: civilIdMatchRegex(requestDoc.civil_id),
+                employment_status: { $in: ["Active", "Pending Allocation"] },
+                mobilization_request_id: { $ne: requestDoc._id }
             };
-            if (targetSiteId) {
-                conflictQuery.current_site_id = { $ne: targetSiteId };
-            }
+            if (requestDoc.subcon_id) conflictQuery.subcon_id = { $ne: requestDoc.subcon_id };
             activeConflict = await SubcontractorEmployee.findOne(conflictQuery)
                 .populate("current_site_id", "site_name site_code location")
                 .populate("supplier_id", "supplier_name");
@@ -520,7 +986,15 @@ const getRequestDetailedContext = async (req, res) => {
 const resubmitWorkerDocumentCorrection = async (req, res) => {
     try {
         const targetId = req.params.id;
-        const { targetField } = req.body; // Tells us whether it's 'medical_file', 'hse_file', or 'wqt_file'
+        const targetField = req.body.targetField;
+        const documentLabels = {
+            medical_file: "medical",
+            hse_file: "safety",
+            wqt_file: "welder qualification"
+        };
+        if (!Object.prototype.hasOwnProperty.call(documentLabels, targetField)) {
+            return res.status(400).json({ message: "Please choose which review document you are replacing." });
+        }
 
         const targetRequest = await MobilizationRequest.findById(targetId);
         if (!targetRequest) return res.status(404).json({ message: "Record index target not found." });
@@ -529,13 +1003,14 @@ const resubmitWorkerDocumentCorrection = async (req, res) => {
         }
 
         // Handle file mapping from Multer fields parsing middleware layout layers
-        let uploadedFileObject = null;
-        if (req.files && req.files.correction_file) uploadedFileObject = req.files.correction_file[0];
-        else if (req.files && req.files.medical_file) uploadedFileObject = req.files.medical_file[0];
-        else if (req.files && req.files.hse_file) uploadedFileObject = req.files.hse_file[0];
-        else if (req.files && req.files.wqt_file) uploadedFileObject = req.files.wqt_file[0];
+        const uploadedFileObject = req.files && (
+            req.files[targetField] && req.files[targetField][0]
+            || req.files.correction_file && req.files.correction_file[0]
+        );
 
-        if (!uploadedFileObject) return res.status(400).json({ message: "Resubmission blocked! No valid physical PDF attachment received." });
+        if (!uploadedFileObject) {
+            return res.status(400).json({ message: "Please select a PDF document to continue." });
+        }
 
         const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "workforce_docs" });
 
@@ -547,6 +1022,17 @@ const resubmitWorkerDocumentCorrection = async (req, res) => {
             .pipe(uploadStream)
             .on("finish", async () => {
                 const freshHostedUrl = `/mobilization/file/${uploadStream.id}`;
+                const gate = targetField === "medical_file" ? "medical"
+                    : targetField === "hse_file" ? "hse" : "wqt";
+                const existingFileUrl = targetRequest[`${gate}_file_url`];
+                recordDocumentVersion(
+                    targetRequest,
+                    gate,
+                    existingFileUrl,
+                    { name: "Original submission" },
+                    targetRequest.createdAt || new Date()
+                );
+                recordDocumentVersion(targetRequest, gate, freshHostedUrl, req.user);
 
                 // Clean up temporary disk buffers artifact
                 if (fs.existsSync(uploadedFileObject.path)) fs.unlinkSync(uploadedFileObject.path);
@@ -555,31 +1041,39 @@ const resubmitWorkerDocumentCorrection = async (req, res) => {
                 if (targetField === 'medical_file') {
                     targetRequest.medical_file_url = freshHostedUrl;
                     targetRequest.medical_status = "Pending";
-                    targetRequest.medical_comment = "Fresh correction document uploaded by contractor.";
+                    targetRequest.medical_comment = "Replacement medical document received and is waiting for review.";
                 } else if (targetField === 'hse_file') {
                     targetRequest.hse_file_url = freshHostedUrl;
                     targetRequest.hse_status = "Pending";
-                    targetRequest.hse_comment = "Fresh correction document uploaded by contractor.";
+                    targetRequest.hse_comment = "Replacement safety document received and is waiting for review.";
                 } else if (targetField === 'wqt_file') {
                     targetRequest.wqt_file_url = freshHostedUrl;
                     targetRequest.wqt_status = "Pending";
-                    targetRequest.wqt_comment = "Fresh correction document uploaded by contractor.";
+                    targetRequest.wqt_comment = "Replacement welder qualification document received and is waiting for review.";
                 }
 
                 targetRequest.status = "Under Review"; // Return back into evaluation queues lines
+                transitionApplicationStage(targetRequest, "Site Reviews");
                 targetRequest.submission_history.push({
                     action: "Resubmitted",
                     by_user: req.user.id || "Supplier Portal",
                     timestamp: new Date().toISOString(),
-                    notes: `Resubmitted fresh correction document file for gate path channel: ${targetField.toUpperCase()}`
+                    notes: `Replacement ${documentLabels[targetField]} document received from the supplier and sent for review.`
                 });
 
                 await targetRequest.save();
-                return res.status(200).json({ message: "Success!", request: targetRequest });
+                dispatchInAppNotification(
+                    notifyRequestReviewers(targetRequest, `request:${targetRequest._id}:document-resubmitted:${targetRequest.submission_history.length}`, `${targetRequest.employee_name}'s replacement document is ready for review.`),
+                    "replacement document submission"
+                );
+                return res.status(200).json({ message: "Replacement document uploaded and sent for review.", request: targetRequest });
             });
 
     } catch (error) {
-        res.status(500).json({ message: "Error running correction transmittals", error: error.message });
+        console.error("Replacement document upload failed:", error);
+        res.status(500).json({
+            message: "We couldn't save the replacement document. Please try again."
+        });
     }
 };
 
@@ -591,7 +1085,9 @@ const parseBulkExcelRows = async (req, res) => {
         const sheetName = workbook.SheetNames[0];
         if (!sheetName) return res.status(400).json({ message: "The Excel workbook contains no worksheet." });
 
-        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: "", raw: true });
+        const parsedSheet = readBulkExcelRows(workbook.Sheets[sheetName]);
+        if (parsedSheet.headerError) return res.status(400).json({ message: parsedSheet.headerError });
+        const rows = parsedSheet.rows;
         if (!rows.length) return res.status(400).json({ message: "The Excel worksheet contains no worker rows." });
 
         const supplierId = req.user.supplier_id || req.user.supplierId;
@@ -606,9 +1102,15 @@ const parseBulkExcelRows = async (req, res) => {
         const allDesignations = await Designation.find({ status: { $ne: "Inactive" } }).select("_id title risk_level").sort({ title: 1 });
 
         const result = [];
+        const seenCivilIds = new Map();
         for (let index = 0; index < rows.length; index++) {
             const row = rows[index];
             const issues = [];
+            const civilIdIssues = [];
+            const addCivilIdIssue = message => {
+                issues.push(message);
+                civilIdIssues.push(message);
+            };
 
             const getVal = (col) => {
                 if (row[col] !== undefined && String(row[col]).trim() !== "") return String(row[col]).trim();
@@ -621,7 +1123,14 @@ const parseBulkExcelRows = async (req, res) => {
                 return "";
             };
 
-            const civilId = getVal("civil_id");
+            const civilId = normalizeCivilId(getVal("civil_id"));
+            if (row.__civilIdIssue) addCivilIdIssue(row.__civilIdIssue);
+            else if (!civilId) addCivilIdIssue("Invalid Civil ID");
+            else if (seenCivilIds.has(civilId)) {
+                addCivilIdIssue(`Duplicate Civil ID in this workbook (row ${seenCivilIds.get(civilId)})`);
+            } else {
+                seenCivilIds.set(civilId, row.__excelRow || index + 2);
+            }
 
             for (const column of BULK_COLUMNS) {
                 if (!getVal(column) && column !== "remarks") {
@@ -681,14 +1190,22 @@ const parseBulkExcelRows = async (req, res) => {
             }
 
             if (civilId) {
-                const blacklisted = await Blacklist.findOne({ civil_id: civilId });
-                if (blacklisted) issues.push("Civil ID is blacklisted");
+                const blacklisted = await Blacklist.findOne({ civil_id: civilIdMatchRegex(civilId) });
+                if (blacklisted) addCivilIdIssue("Civil ID is blacklisted");
 
                 const activeDuplicate = await MobilizationRequest.findOne({
-                    civil_id: civilId,
+                    civil_id: civilIdMatchRegex(civilId),
                     status: { $in: ["Under Review", "Pending HO Approval", "Pending Site Admin"] }
                 });
-                if (activeDuplicate) issues.push("Worker has an active mobilization request");
+                if (activeDuplicate) addCivilIdIssue("Worker has an active mobilization request");
+
+                const activeWorkerProfile = await SubcontractorEmployee.findOne({
+                    civil_id: civilIdMatchRegex(civilId),
+                    employment_status: { $in: ["Active", "Pending Allocation"] }
+                }).select("subcon_id employment_status");
+                if (activeWorkerProfile) {
+                    addCivilIdIssue(`Civil ID already has ${activeWorkerProfile.employment_status.toLowerCase()} Subcon ID ${activeWorkerProfile.subcon_id || "profile"}`);
+                }
             }
 
             const accommodation = getVal("accommodation_type").toUpperCase();
@@ -708,8 +1225,9 @@ const parseBulkExcelRows = async (req, res) => {
             const isWelder = Boolean(matchedDesignation && /welder/i.test(matchedDesignation.title));
 
             result.push({
-                rowNumber: index + 2,
+                rowNumber: row.__excelRow || index + 2,
                 civil_id: civilId,
+                civil_id_issues: civilIdIssues,
                 employee_name: getVal("employee_name"),
                 nationality: getVal("nationality"),
                 dob: dob ? dob.toISOString() : "",
@@ -740,7 +1258,10 @@ const parseBulkExcelRows = async (req, res) => {
             availableDesignations: allDesignations
         });
     } catch (error) {
-        res.status(500).json({ message: "Unable to parse the bulk Excel file.", error: error.message });
+        console.error("Spreadsheet import could not be read:", error);
+        res.status(500).json({
+            message: "We couldn't read this spreadsheet. Use the provided .xlsx template and try again."
+        });
     }
 };
 
@@ -758,7 +1279,8 @@ const downloadMobilizationTemplate = (req, res) => {
         ["2. Use exact active Site Code and Designation Title values."],
         ["3. Use YYYY-MM-DD for DOB and Civil expiry dates."],
         ["4. WQT PDF is required only for Welder designations."],
-        ["5. Remove this guidance sheet only if the workbook remains named Workers."]
+        ["5. Keep Civil ID cells formatted as Text. Do not convert IDs to scientific notation."],
+        ["6. Remove this guidance sheet only if the workbook remains named Workers."]
     ]);
     XLSX.utils.book_append_sheet(workbook, guidance, "Guidance");
 
@@ -766,6 +1288,71 @@ const downloadMobilizationTemplate = (req, res) => {
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", 'attachment; filename="SAS_SUBCON_Bulk_Worker_Template.xlsx"');
     res.status(200).send(buffer);
+};
+
+const checkBulkCivilIds = async (req, res) => {
+    try {
+        const rows = req.body && req.body.rows;
+        if (!Array.isArray(rows) || !rows.length || rows.length > 500) {
+            return res.status(400).json({ message: "Provide between 1 and 500 Civil IDs to validate." });
+        }
+
+        const entries = rows.map((row, index) => {
+            const value = row && typeof row === "object" ? row : {};
+            return {
+                rowNumber: Number.isInteger(Number(value.rowNumber)) ? Number(value.rowNumber) : index + 2,
+                civilId: normalizeCivilId(value.civil_id)
+            };
+        });
+        const validCivilIds = [...new Set(entries.map(entry => entry.civilId).filter(Boolean))];
+        const patterns = validCivilIds.map(civilIdMatchRegex);
+
+        const [blacklisted, openRequests, activeProfiles] = patterns.length
+            ? await Promise.all([
+                Blacklist.find({ $or: patterns }).select("civil_id").lean(),
+                MobilizationRequest.find({
+                    $or: patterns,
+                    status: { $in: ["Under Review", "Pending HO Approval", "Pending Site Admin", "Resubmit Required"] }
+                }).select("civil_id").lean(),
+                SubcontractorEmployee.find({
+                    $or: patterns,
+                    employment_status: { $in: ["Active", "Pending Allocation"] }
+                }).select("civil_id subcon_id employment_status").lean()
+            ])
+            : [[], [], []];
+        const invalidIds = new Set(blacklisted.map(record => normalizeCivilId(record.civil_id)));
+        const queuedIds = new Set(openRequests.map(record => normalizeCivilId(record.civil_id)));
+        const activeByCivilId = new Map(activeProfiles.map(record => [
+            normalizeCivilId(record.civil_id),
+            record
+        ]));
+        const firstRows = new Map();
+
+        const results = entries.map(entry => {
+            const issues = [];
+            if (!entry.civilId) {
+                issues.push("Invalid Civil ID");
+            } else {
+                if (firstRows.has(entry.civilId)) {
+                    issues.push(`Duplicate Civil ID in this workbook (row ${firstRows.get(entry.civilId)})`);
+                } else {
+                    firstRows.set(entry.civilId, entry.rowNumber);
+                }
+                if (invalidIds.has(entry.civilId)) issues.push("Civil ID is blacklisted");
+                if (queuedIds.has(entry.civilId)) issues.push("Worker has an active mobilization request");
+                const profile = activeByCivilId.get(entry.civilId);
+                if (profile) {
+                    issues.push(`Civil ID already has ${String(profile.employment_status).toLowerCase()} Subcon ID ${profile.subcon_id || "profile"}`);
+                }
+            }
+            return { rowNumber: entry.rowNumber, civil_id: entry.civilId, issues };
+        });
+
+        return res.status(200).json({ results });
+    } catch (error) {
+        console.error("Bulk Civil ID validation failed:", error.name || "UnknownError");
+        return res.status(500).json({ message: "Unable to recheck Civil IDs. Please retry." });
+    }
 };
 
 const submitBulkWorkers = async (req, res) => {
@@ -777,7 +1364,10 @@ const submitBulkWorkers = async (req, res) => {
         }
         if (!Array.isArray(workers) || !workers.length) return res.status(400).json({ message: "No workers supplied for bulk submission." });
 
-        const supplierId = req.user.supplier_id || req.user.supplierId || req.user.sub_company_id || req.body.supplierId;
+        const isSupplierScoped = req.user.scopeType === "supplier" || req.user.role === "SUPPLIER";
+        const supplierId = isSupplierScoped
+            ? req.user.supplier_id || req.user.supplierId || req.user.sub_company_id
+            : req.body.supplierId;
         if (req.user.scopeType === "supplier" && !supplierId) return res.status(400).json({ message: "Supplier context is missing." });
 
         const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "workforce_docs" });
@@ -797,17 +1387,22 @@ const submitBulkWorkers = async (req, res) => {
             if (!designation || designation.status === "Inactive") throw new Error(`Worker row ${index + 1}: invalid designation.`);
             if (!site || site.status !== "Active") throw new Error(`Worker row ${index + 1}: invalid site.`);
 
-            const civilId = String(worker.civil_id || "").trim();
+            const civilId = normalizeCivilId(worker.civil_id);
             if (!civilId || !worker.employee_name || !worker.nationality || !worker.dob || !worker.civil_expiry) {
                 throw new Error(`Worker row ${index + 1}: required fields are missing.`);
             }
             if (new Date(worker.civil_expiry) <= new Date()) throw new Error(`Worker row ${index + 1}: Civil ID expired.`);
 
-            const blacklisted = await Blacklist.findOne({ civil_id: civilId });
+            const blacklisted = await Blacklist.findOne({ civil_id: civilIdMatchRegex(civilId) });
             if (blacklisted) throw new Error(`Worker row ${index + 1}: Civil ID is blacklisted.`);
 
-            const duplicate = await MobilizationRequest.findOne({ civil_id: civilId, status: { $in: ["Under Review", "Pending HO Approval", "Pending Site Admin"] } });
+            const duplicate = await MobilizationRequest.findOne({ civil_id: civilIdMatchRegex(civilId), status: { $in: ["Under Review", "Pending HO Approval", "Pending Site Admin", "Resubmit Required"] } });
             if (duplicate) throw new Error(`Worker row ${index + 1}: duplicate active Civil ID.`);
+            const activeProfile = await SubcontractorEmployee.findOne({
+                civil_id: civilIdMatchRegex(civilId),
+                employment_status: { $in: ["Active", "Pending Allocation"] }
+            }).select("subcon_id employment_status");
+            if (activeProfile) throw new Error(`Worker row ${index + 1}: Civil ID already has an active Subcon profile.`);
 
             const isWelder = /welder/i.test(designation.title);
             const fieldPrefix = `${index}_`;
@@ -828,8 +1423,14 @@ const submitBulkWorkers = async (req, res) => {
                 ? (worker.sub_company_id || supplierId)
                 : supplierId;
             if (!chosenSupplier) throw new Error(`Worker row ${index + 1}: supplier context is required.`);
+            if (!mongoose.Types.ObjectId.isValid(String(chosenSupplier))) {
+                throw new Error(`Worker row ${index + 1}: choose a valid contract / hiring company.`);
+            }
+            const contractCompany = await Supplier.findOne({ _id: chosenSupplier, status: "Active" }).select("_id");
+            if (!contractCompany) throw new Error(`Worker row ${index + 1}: contract / hiring company is not active.`);
 
-            const request = await MobilizationRequest.create({
+            const stageStartedAt = new Date();
+            const request = new MobilizationRequest({
                 civil_id: civilId,
                 employee_name: String(worker.employee_name).trim(),
                 nationality: String(worker.nationality).trim(),
@@ -837,7 +1438,7 @@ const submitBulkWorkers = async (req, res) => {
                 mobile_number: String(worker.mobile_number || "").trim(),
                 designation_id: designation._id,
                 target_site_id: site._id,
-                sub_company_id: new mongoose.Types.ObjectId(chosenSupplier),
+                sub_company_id: contractCompany._id,
                 civil_expire: new Date(worker.civil_expiry),
                 accommodation_type: worker.accommodation_type,
                 sponsor_company: String(worker.sponsor_company).trim(),
@@ -850,14 +1451,47 @@ const submitBulkWorkers = async (req, res) => {
                 hse_status: "Pending",
                 wqt_status: isWelder ? "Pending" : "Not Required",
                 status: "Under Review",
-                submission_history: [{ action: "Bulk Submitted", by_user: req.user.id || "Supplier Portal", timestamp: new Date().toISOString(), notes: "Submitted through non-technical Excel bulk loader." }]
+                current_stage: "Site Reviews",
+                stage_started_at: stageStartedAt,
+                stage_history: [{ stage: "Site Reviews", entered_at: stageStartedAt }],
+                submission_history: [{ action: "Bulk Submitted", by_user: req.user.id || "Supplier Portal", timestamp: new Date().toISOString(), notes: "Worker details were submitted using the spreadsheet upload." }]
             });
+            recordDocumentVersion(request, "medical", medicalUrl, req.user);
+            recordDocumentVersion(request, "hse", hseUrl, req.user);
+            recordDocumentVersion(request, "wqt", wqtUrl, req.user);
+            await request.save();
+            dispatchInAppNotification(
+                notifyRequestReviewers(request, `request:${request._id}:submitted`, `${request.employee_name}'s application is ready for required site reviews.`),
+                "bulk worker submission"
+            );
             created.push(request);
         }
 
         res.status(201).json({ message: `${created.length} workers submitted successfully.`, count: created.length, requests: created });
     } catch (error) {
-        res.status(400).json({ message: error.message });
+        const validationMessages = {
+            "invalid designation.": "the selected trade is not available.",
+            "invalid site.": "the selected work site is not available.",
+            "required fields are missing.": "required worker details are missing.",
+            "Civil ID expired.": "the Civil ID has expired.",
+            "Civil ID is blacklisted.": "this Civil ID cannot be submitted. Contact your administrator.",
+            "duplicate active Civil ID.": "an active application already exists for this Civil ID.",
+            "Civil ID already has an active Subcon profile.": "this Civil ID already belongs to an active or pending-allocation worker profile.",
+            "required PDFs are missing.": "one or more required PDF documents are missing.",
+            "site is outside your assigned scope.": "the selected site is not available for your account.",
+            "supplier context is required.": "select or confirm the supplier before submitting."
+        };
+        const rowValidationMatch = typeof error.message === "string"
+            && error.message.match(/^Worker row (\d+): (.+)$/);
+        if (rowValidationMatch) {
+            const details = validationMessages[rowValidationMatch[2]] || "the row contains information that needs correction.";
+            return res.status(400).json({ message: `Worker ${rowValidationMatch[1]}: ${details}` });
+        }
+
+        console.error("Bulk worker submission failed:", error);
+        res.status(500).json({
+            message: "We couldn't submit this worker batch. Please try again."
+        });
     } finally {
         tempFiles.forEach(filePath => { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); });
     }
@@ -866,12 +1500,18 @@ const submitBulkWorkers = async (req, res) => {
 
 module.exports = {
     createMobilizationRequest,
+    getMobilizationDraft,
+    saveMobilizationDraft,
+    deleteMobilizationDraft,
     getSupplierOwnMobilizations,
     dropMobilizationRequest,
     resubmitMobilizationDocuments,
+    updateMobilizationApplication,
     getRequestDetailedContext,
     resubmitWorkerDocumentCorrection,
     downloadMobilizationTemplate,
+    readBulkExcelRows,
     parseBulkExcelRows,
+    checkBulkCivilIds,
     submitBulkWorkers
 };

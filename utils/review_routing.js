@@ -46,8 +46,23 @@ async function isReviewerAssignedToRequest(department, reviewerSiteId, targetSit
     return idString(route ? route[routeField] : targetSiteId) === idString(reviewerSiteId);
 }
 
+async function hasRoutedReviewDocumentAccess(pagePermissions, reviewerSiteId, targetSiteId) {
+    if (!pagePermissions || !reviewerSiteId || !targetSiteId) return false;
+    for (const [pageKey, department] of [
+        ["medical-review", "Medic"],
+        ["hse-review", "HSE"]
+    ]) {
+        if (pagePermissions[pageKey] && pagePermissions[pageKey].includes("view") &&
+            await isReviewerAssignedToRequest(department, reviewerSiteId, targetSiteId)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 module.exports = {
     getReviewTargetSiteIds,
+    hasRoutedReviewDocumentAccess,
     isReviewerAssignedToRequest,
     resolveReviewTargetSiteIds
 };

@@ -11,7 +11,7 @@
     let installButton = null;
 
     const addInstallButton = () => {
-        const target = document.querySelector("header nav")
+        const target = document.querySelector("header .sas-header-controls")
             || document.querySelector("header")
             || document.body;
         if (!target) return;

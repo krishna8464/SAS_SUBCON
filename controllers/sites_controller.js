@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { normalizeCivilId } = require("../utils/civil_id");
 const Site = require("../models/sites"); // Ensure this path matches your file structure exactly
 
 // 1. CREATE A NEW PHYSICAL OPERATIONAL SITE (With Site Code & Case-Insensitive Checks)
@@ -182,10 +183,12 @@ const searchActiveWorkers = async (req, res) => {
         const filter = {};
 
         // Status filter: default to "Active" if not specified or if status === "Active"
-        if (status && status !== "All") {
+        if (status === "Active") {
+            filter.employment_status = { $in: ["Active", "Pending Allocation"] };
+        } else if (status && status !== "All") {
             filter.employment_status = status;
         } else if (!status) {
-            filter.employment_status = "Active";
+            filter.employment_status = { $in: ["Active", "Pending Allocation"] };
         }
 
         // Site filter: if SITE_MANAGER has an assigned site or site_id is passed
@@ -216,6 +219,26 @@ const searchActiveWorkers = async (req, res) => {
             .populate("dehired_by", "name role email")
             .sort({ updatedAt: -1, mobilized_at: -1 })
             .limit(100);
+
+        const unlinkedWorkers = workers.filter(worker =>
+            !worker.mobilization_request_id && worker.subcon_id && worker.civil_id
+        );
+        if (unlinkedWorkers.length) {
+            const MobilizationRequest = require("../models/mobilization_request");
+            const matchingRequests = await MobilizationRequest.find({
+                subcon_id: { $in: unlinkedWorkers.map(worker => worker.subcon_id) }
+            }).select("_id subcon_id civil_id");
+
+            await Promise.all(unlinkedWorkers.map(async worker => {
+                const linkedRequest = matchingRequests.find(request =>
+                    String(request.subcon_id || "").trim().toUpperCase() === String(worker.subcon_id).trim().toUpperCase()
+                    && normalizeCivilId(request.civil_id) === normalizeCivilId(worker.civil_id)
+                );
+                if (!linkedRequest) return;
+                worker.mobilization_request_id = linkedRequest._id;
+                await worker.save();
+            }));
+        }
 
         return res.status(200).json({
             count: workers.length,
@@ -266,6 +289,7 @@ const dehireWorker = async (req, res) => {
         }
 
         const previousStatus = employee.employment_status || "Active";
+        const wasPendingAllocation = previousStatus === "Pending Allocation";
         const userId = req.user.id || req.user.userid;
         const userName = req.user.name || req.user.role || "Authorized Officer";
 
@@ -279,7 +303,7 @@ const dehireWorker = async (req, res) => {
         }
 
         employee.history.push({
-            event_type: "Dehired",
+            event_type: wasPendingAllocation ? "Pending Assignment Resolved" : "Dehired",
             from_state: previousStatus,
             to_state: "Dehired",
             authorized_by: userId,
@@ -291,20 +315,37 @@ const dehireWorker = async (req, res) => {
 
         // Also add entry to the original mobilization request history for audit synchronization
         if (employee.mobilization_request_id) {
-            await MobilizationRequest.findByIdAndUpdate(employee.mobilization_request_id, {
-                $push: {
-                    submission_history: {
-                        action: "Worker Dehired",
-                        by_user: userId,
-                        timestamp: new Date().toISOString(),
-                        notes: `Worker marked as Dehired from site. Reason: ${finalReason}`
+            try {
+                const updatedRequest = await MobilizationRequest.findByIdAndUpdate(employee.mobilization_request_id, {
+                    $push: {
+                        submission_history: {
+                            action: wasPendingAllocation ? "Worker Assignment Resolved" : "Worker Dehired",
+                            by_user: userId,
+                            timestamp: new Date().toISOString(),
+                            notes: `${wasPendingAllocation ? "Pending worker assignment resolved" : "Worker marked as Dehired from site"}. Reason: ${finalReason}`
+                        }
                     }
+                });
+                if (!updatedRequest) {
+                    console.error("Worker assignment ended but the linked mobilization request was not found for audit logging.");
+                    return res.status(500).json({
+                        message: "The assignment was ended, but its application history could not be updated. Contact an administrator.",
+                        employee
+                    });
                 }
-            }).catch(e => console.warn("Audit update warning on mobilization request:", e.message));
+            } catch (historyError) {
+                console.error("Worker assignment ended but application history logging failed:", historyError);
+                return res.status(500).json({
+                    message: "The assignment was ended, but its application history could not be updated. Contact an administrator.",
+                    employee
+                });
+            }
         }
 
         return res.status(200).json({
-            message: `Worker ${employee.employee_name} (${employee.subcon_id || employee.civil_id}) successfully marked as Dehired.`,
+            message: wasPendingAllocation
+                ? `Pending assignment for ${employee.employee_name} (${employee.civil_id}) was resolved.`
+                : `Worker ${employee.employee_name} (${employee.subcon_id || employee.civil_id}) successfully marked as Dehired.`,
             employee
         });
     } catch (error) {

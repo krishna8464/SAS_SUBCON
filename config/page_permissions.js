@@ -105,13 +105,6 @@ const PAGE_CATALOG = Object.freeze([
         defaults: { HO: ["view"], ERP_TEAM: ["view"], DEVELOPER: ["view"], GM: ["view"] }
     },
     {
-        key: "timesheet-extractor",
-        label: "Timesheet PDF Extractor",
-        path: "/admin-review/timesheet-extractor",
-        actions: ["view", "create", "edit"],
-        defaults: {}
-    },
-    {
         key: "review-routing",
         label: "Medic & HSE Routing",
         path: "/admin-review/review-routing",
@@ -168,9 +161,13 @@ const ROUTE_PERMISSIONS = Object.freeze({
     "DELETE /designation/delete/:id": ["designation-management", "delete"],
     "GET /mobilization/portal": ["mobilization", "view"],
     "GET /mobilization/submissions": ["mobilization", "view"],
-    "GET /mobilization/add-worker": ["mobilization", "view"],
+    "GET /mobilization/add-worker": ["mobilization", "create"],
     "GET /mobilization/bulk-upload": ["mobilization", "view"],
+    "GET /mobilization/draft": ["mobilization", "view"],
+    "PUT /mobilization/draft": ["mobilization", "edit"],
+    "DELETE /mobilization/draft": ["mobilization", "edit"],
     "PUT /mobilization/drop-request/:id": ["mobilization", "delete"],
+    "PUT /mobilization/update-application/:id": ["mobilization", "edit"],
     "POST /mobilization/bulk-parse-excel": ["mobilization", "create"],
     "POST /mobilization/bulk-submit": ["mobilization", "create"],
     "GET /mobilization/template-excel": ["mobilization", "view"],
@@ -192,9 +189,6 @@ const ROUTE_PERMISSIONS = Object.freeze({
     "POST /admin-review/blacklist-worker": ["head-office-queue", "edit"],
     "GET /admin-review/report": ["reports", "view"],
     "GET /admin-review/report/export-csv": ["reports", "view"],
-    "GET /admin-review/timesheet-extractor": ["timesheet-extractor", "view"],
-    "POST /admin-review/timesheet-extractor/parse": ["timesheet-extractor", "create"],
-    "POST /admin-review/timesheet-extractor/export": ["timesheet-extractor", "edit"],
     "GET /admin-review/review-routing": ["review-routing", "view"],
     "PUT /admin-review/review-routing/:targetSiteId": ["review-routing", "edit"]
 });

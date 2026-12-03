@@ -6,11 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SAS_SUBCON - Applicant Verification File</title>
     <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
-    <script src="/js/professional_ui.js"></script>
-    <link rel="stylesheet" href="/css/theme.css?v=5">
+    <link rel="stylesheet" href="/css/theme.css?v=12">
     <link rel="stylesheet" href="/css/company_brand.css">
+    <script src="/js/auth_guard.js?v=10"></script>
+    <script src="/js/user_messages.js"></script>
+    <script src="/js/professional_ui.js"></script>
     <script src="/js/theme_manager.js"></script>
-    <script src="/js/company_brand.js"></script>
+    <script defer src="/js/company_brand.js"></script>
     <style>
         @media print {
             @page {
@@ -69,7 +71,13 @@
         }
     </style>
 </head>
-<body class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0">
+<body
+    class="bg-slate-900 min-h-screen text-slate-100 font-sans antialiased m-0 p-0"
+    data-request-id="<%= requestId %>"
+    data-active-role="<%= role || '' %>"
+    data-can-edit-application="<%= Boolean(canEditApplication) %>"
+    data-can-override-civil-id-conflicts="<%= Boolean(canOverrideCivilIdConflicts) %>"
+    data-editable-site-scope-id="<%= editableSiteScopeId || '' %>">
 
     <div class="flex flex-col w-full min-h-screen items-stretch justify-start">
         <header class="bg-slate-950 border-b border-slate-800 px-6 py-4 shadow-lg w-full shrink-0 no-print">
@@ -86,6 +94,11 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-3">
+                    <% if (canEditApplication) { %>
+                    <button id="btn_edit_application" type="button" onclick="openEditApplicationModal()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-3.5 py-1.5 rounded-xl transition">
+                        Edit Application
+                    </button>
+                    <% } %>
                     <button id="btn_print_gate_pass_top" onclick="window.print()" class="hidden bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-3.5 py-1.5 rounded-xl uppercase tracking-wider transition shadow-lg shadow-emerald-900/40 flex items-center gap-1.5">
                         <span>🖨️ Print Gate Pass</span>
                     </button>
@@ -96,24 +109,125 @@
 
         <!-- MAIN OVERVIEW CONTAINER SPACE -->
         <main class="flex-1 w-full max-w-7xl mx-auto p-6 space-y-6 flex flex-col items-stretch">
+
+            <% if (canEditApplication) { %>
+            <div id="editApplicationModal" class="hidden fixed inset-0 z-[80] bg-slate-950/80 backdrop-blur-sm p-4 items-center justify-center" onclick="if (event.target === this) closeEditApplicationModal();">
+                <section class="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl border border-slate-700 bg-slate-900 p-6 md:p-8 shadow-2xl">
+                    <div class="mb-5 flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
+                        <div>
+                            <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-400">Application changes</p>
+                            <h2 class="mt-1 text-xl font-black text-white">Edit worker details</h2>
+                            <p class="mt-1 text-xs text-slate-400">Every saved change is recorded in Application Activity. Changes to identity, trade, or site reopen reviews.</p>
+                        </div>
+                        <button type="button" onclick="closeEditApplicationModal()" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-300 hover:text-white">Close</button>
+                    </div>
+
+                    <form id="editApplicationForm" onsubmit="saveApplicationEdits(event)" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div>
+                            <label for="editEmployeeName" class="mb-1.5 block text-xs font-bold text-slate-300">Worker name *</label>
+                            <input id="editEmployeeName" required maxlength="120" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                        </div>
+                        <div>
+                            <label for="editCivilId" class="mb-1.5 block text-xs font-bold text-slate-300">Civil ID *</label>
+                            <input id="editCivilId" required maxlength="40" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                        </div>
+                        <div>
+                            <label for="editNationality" class="mb-1.5 block text-xs font-bold text-slate-300">Nationality *</label>
+                            <input id="editNationality" required maxlength="80" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                        </div>
+                        <div>
+                            <label for="editMobileNumber" class="mb-1.5 block text-xs font-bold text-slate-300">Mobile number *</label>
+                            <input id="editMobileNumber" required maxlength="40" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                        </div>
+                        <div>
+                            <label for="editDob" class="mb-1.5 block text-xs font-bold text-slate-300">Date of birth *</label>
+                            <input id="editDob" type="date" required class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                        </div>
+                        <div>
+                            <label for="editCivilExpiry" class="mb-1.5 block text-xs font-bold text-slate-300">Civil ID expiry *</label>
+                            <input id="editCivilExpiry" type="date" required class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                        </div>
+                        <div>
+                            <label for="editDesignation" class="mb-1.5 block text-xs font-bold text-slate-300">Trade *</label>
+                            <select id="editDesignation" required class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white"></select>
+                        </div>
+                        <div>
+                            <label for="editTargetSite" class="mb-1.5 block text-xs font-bold text-slate-300">Work site *</label>
+                            <select id="editTargetSite" required class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white"></select>
+                        </div>
+                        <div>
+                            <label for="editAccommodation" class="mb-1.5 block text-xs font-bold text-slate-300">Accommodation *</label>
+                            <select id="editAccommodation" required class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                                <option value="1SS">1SS</option><option value="2SS">2SS</option><option value="3SS">3SS</option>
+                                <option value="1JS">1JS</option><option value="2JS">2JS</option><option value="3JS">3JS</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="editSponsorCompany" class="mb-1.5 block text-xs font-bold text-slate-300">Visa sponsor *</label>
+                            <input id="editSponsorCompany" required maxlength="120" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                        </div>
+                        <div>
+                            <label for="editUrgency" class="mb-1.5 block text-xs font-bold text-slate-300">Priority *</label>
+                            <select id="editUrgency" required class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                                <option value="Normal">Normal</option><option value="Urgent">Urgent</option><option value="Critical Emergency">Critical Emergency</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label for="editRemarks" class="mb-1.5 block text-xs font-bold text-slate-300">Remarks</label>
+                            <textarea id="editRemarks" rows="3" maxlength="1000" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white"></textarea>
+                        </div>
+                        <div class="md:col-span-2 flex flex-wrap justify-end gap-3 border-t border-slate-800 pt-4">
+                            <button type="button" onclick="closeEditApplicationModal()" class="rounded-xl border border-slate-700 bg-slate-800 px-5 py-2.5 text-xs font-bold text-slate-200">Cancel</button>
+                            <button id="btnSaveApplicationEdits" type="submit" class="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-black text-white hover:bg-blue-500">Save changes</button>
+                        </div>
+                    </form>
+                </section>
+            </div>
+            <% } %>
             
-            <!-- ⚠️ CRITICAL HO ALERT: ACTIVE AT ANOTHER SITE WARNING BANNER -->
+            <!-- EXISTING CIVIL ID PROFILE DECISION -->
             <div id="banner_active_deployment_warning" class="hidden bg-rose-950/40 border-2 border-rose-500/60 rounded-2xl p-5 shadow-2xl no-print">
                 <div class="flex items-start gap-4">
                     <div class="p-3 bg-rose-500/20 border border-rose-500/30 rounded-xl text-rose-400 text-2xl shrink-0">⚠️</div>
                     <div class="space-y-2 flex-1">
                         <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-[10px] font-black uppercase tracking-widest bg-rose-600 text-white px-2.5 py-0.5 rounded-full shadow-sm">CRITICAL HO WARNING</span>
-                            <h4 class="text-sm font-black text-rose-200 uppercase tracking-wide">Civil ID Active at Another Worksite</h4>
+                            <span class="text-[10px] font-black uppercase tracking-widest bg-rose-600 text-white px-2.5 py-0.5 rounded-full shadow-sm">ACTION REQUIRED</span>
+                            <h4 class="text-sm font-black text-rose-200 uppercase tracking-wide">Existing Civil ID record found</h4>
                         </div>
                         <p id="txt_active_deployment_warning" class="text-xs text-rose-200/90 leading-relaxed font-medium">--</p>
-                        <div id="details_active_deployment" class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-950/80 p-3 rounded-xl border border-rose-500/25 text-xs font-mono">
-                            <div><span class="text-slate-500 block text-[10px] uppercase">Active Site:</span> <span id="lbl_conflict_site" class="text-rose-300 font-bold">--</span></div>
-                            <div><span class="text-slate-500 block text-[10px] uppercase">Active Subcon ID:</span> <span id="lbl_conflict_subcon" class="text-rose-300 font-bold">--</span></div>
-                            <div><span class="text-slate-500 block text-[10px] uppercase">Action Notice:</span> <span class="text-amber-400">Previous deployment will be marked Inactive on approval</span></div>
+                        <% if (canOverrideCivilIdConflicts) { %>
+                        <div id="detailsCivilIdOverrideOptions" class="hidden rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-amber-100">
+                            <p class="text-xs font-bold">HO decision required</p>
+                            <p class="mt-1 text-[11px]">You can demobilize/resolve the existing profile, or proceed with a second profile. Proceeding requires an audit reason and leaves the existing profile unchanged.</p>
+                            <label class="mt-3 flex items-start gap-2 text-xs font-bold">
+                                <input id="detailsCivilIdOverrideChecked" type="checkbox" onchange="refreshDetailsCivilIdOverrideControls()" class="mt-0.5">
+                                <span>I reviewed the existing assignment and authorize a second profile for this Civil ID.</span>
+                            </label>
+                            <label for="detailsCivilIdOverrideReason" class="mt-2 block text-[10px] font-bold uppercase">Reason for proceeding *</label>
+                            <textarea id="detailsCivilIdOverrideReason" rows="2" maxlength="1000" oninput="refreshDetailsCivilIdOverrideControls()" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" placeholder="Explain why this ID should be issued while the other profile remains."></textarea>
+                        </div>
+                        <% } %>
+                        <div id="details_active_deployment" class="grid grid-cols-1 md:grid-cols-4 gap-3 bg-slate-950/80 p-3 rounded-xl border border-rose-500/25 text-xs font-mono">
+                            <div><span class="text-slate-500 block text-[10px] uppercase">Existing Worker:</span> <span id="lbl_conflict_employee" class="text-rose-300 font-bold">--</span></div>
+                            <div><span class="text-slate-500 block text-[10px] uppercase">Existing Site:</span> <span id="lbl_conflict_site" class="text-rose-300 font-bold">--</span></div>
+                            <div><span class="text-slate-500 block text-[10px] uppercase">Existing Subcon ID:</span> <span id="lbl_conflict_subcon" class="text-rose-300 font-bold">--</span></div>
+                            <div><span class="text-slate-500 block text-[10px] uppercase">Current State:</span> <span id="lbl_conflict_status" class="text-amber-300 font-bold">--</span></div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3 pt-1">
+                            <% if (canManageCivilIdConflicts) { %>
+                            <a id="link_conflict_resolution" href="/site/manage-sites" class="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-500">Open Site Management</a>
+                            <% } else { %>
+                            <span class="text-xs text-rose-200">Contact Head Office to resolve the existing assignment.</span>
+                            <% } %>
+                            <button id="btn_recheck_active_deployment" type="button" onclick="checkAndRenderCivilIdActiveConflict(null)" class="rounded-lg border border-rose-400/40 px-4 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/10">Check again</button>
                         </div>
                     </div>
                 </div>
+            </div>
+            <div id="civilIdCheckFailure" class="hidden mt-4 rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-amber-100" role="status" aria-live="polite">
+                <p class="text-xs font-bold">Civil ID check unavailable</p>
+                <p class="mt-1 text-[11px]">The duplicate check could not be completed. Approval and ID generation remain disabled until the check succeeds.</p>
+                <button type="button" onclick="checkAndRenderCivilIdActiveConflict(null)" class="mt-3 rounded-lg border border-amber-300/40 px-4 py-2 text-xs font-bold hover:bg-amber-400/10">Retry Civil ID check</button>
             </div>
 
             <!-- 🏢 HEAD OFFICE AUTHORIZATION & SUBCON ID ISSUANCE CONSOLE -->
@@ -129,22 +243,28 @@
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                     <div class="space-y-2">
                         <label class="text-[10px] font-black uppercase tracking-wider text-slate-400 block flex items-center justify-between">
-                            <span>Subcon ID (Required for Clearance)</span>
+                            <span>Subcon ID (leave blank to auto-generate on approval)</span>
                             <span class="text-emerald-400 font-mono">SAS-&lt;SITECODE&gt;-&lt;YEAR&gt;-&lt;4DIGIT&gt;</span>
                         </label>
                         <div class="flex gap-2">
                             <input id="txt_ho_subcon_id" type="text" placeholder="e.g. SAS-SAS01-2026-0001" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-mono text-emerald-300 font-bold uppercase tracking-wider focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
                             <button id="btn_auto_generate_subcon_id" type="button" onclick="handleAutoGenerateSubconId()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-4 py-2.5 rounded-xl uppercase tracking-wider transition shadow-lg shadow-emerald-900/30 flex items-center gap-1.5 shrink-0">
-                                <span>⚡ Auto-Generate Subcon ID</span>
+                                <span>⚡ Generate ID now (optional)</span>
                             </button>
                         </div>
                         <div id="subcon_gen_feedback" class="hidden text-[11px] font-mono text-emerald-400">✓ Auto-generated next sequence ID for target site</div>
                     </div>
 
                     <div class="space-y-2">
+                        <label for="txt_ho_joining_date" class="text-[10px] font-black uppercase tracking-wider text-slate-400 block">Joining date (saved with ID) *</label>
+                        <input id="txt_ho_joining_date" type="date" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                        <p class="text-[10px] text-slate-500">The employee becomes Active when Head Office issues the Subcon ID and records the joining date. No room or bed assignment is required.</p>
+                    </div>
+
+                    <div class="space-y-2 lg:col-span-2">
                         <label class="text-[10px] font-black uppercase tracking-wider text-slate-400 block">Approval Directive / Operations Note</label>
                         <input id="txt_ho_comment" type="text" value="Approved by Head Office Operations" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
-                        <p class="text-[10px] text-slate-500">Logs into the audit ledger and notifies supplier & site administration.</p>
+                        <p class="text-[10px] text-slate-500">Your comment will be saved in the application history and shared with the supplier and site team.</p>
                     </div>
                 </div>
 
@@ -250,7 +370,7 @@
                                 <span id="gp_designation" class="font-black text-emerald-400 uppercase print-force-black">--</span>
                             </div>
                             <div>
-                                <span class="text-[10px] font-bold text-slate-400 uppercase block">Subcontractor Employer:</span>
+                                <span class="text-[10px] font-bold text-slate-400 uppercase block">Contract / Hiring Company:</span>
                                 <span id="gp_employer" class="font-bold text-slate-200 print-force-black">--</span>
                             </div>
                             <div>
@@ -369,7 +489,8 @@
                             <div><span class="text-slate-500 font-semibold block uppercase">Housing Bed:</span> <span id="lbl_lodging" class="font-mono font-black text-slate-300">--</span></div>
                             <div><span class="text-slate-500 font-semibold block uppercase">Priority Tier:</span> <span id="lbl_urgency" class="font-bold text-slate-300">--</span></div>
                         </div>
-                        <div><span class="text-slate-500 font-semibold block uppercase">Visa Sponsor Company Link:</span> <span id="lbl_sponsor" class="font-semibold text-slate-300">--</span></div>
+                        <div><span class="text-slate-500 font-semibold block uppercase">Contract / Hiring Company:</span> <span id="lbl_contract_company" class="font-semibold text-slate-300">--</span></div>
+                        <div><span class="text-slate-500 font-semibold block uppercase">Visa Sponsor Company:</span> <span id="lbl_sponsor" class="font-semibold text-slate-300">--</span></div>
                     </div>
                 </div>
 
@@ -403,13 +524,21 @@
                 </div>
             </div>
 
+            <section id="documentHistoryCard" class="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl space-y-4 no-print">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-900 pb-3">
+                    <h3 class="text-sm font-black uppercase tracking-wider text-cyan-300">Document submission history</h3>
+                    <span class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Previous and latest files</span>
+                </div>
+                <div id="documentHistoryList" class="grid grid-cols-1 gap-3 md:grid-cols-3"></div>
+            </section>
+
             <!-- CHRONOLOGICAL HISTORY TIMELINE PANEL DECK BLOCK (BOTTOM FUNCTIONAL ALIGNMENT) -->
             <div id="timelineDeckCard" class="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-xl flex flex-col items-stretch space-y-4 no-print">
                 <div class="border-b border-slate-900 pb-3 flex justify-between items-center">
                     <h3 class="text-sm font-black uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                        <span>⏱️ Audit Submission History Log Timeline</span>
+                        <span>⏱️ Application Activity History</span>
                     </h3>
-                    <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wide">Read-Only Automated Tracking Ledger</span>
+                    <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wide">History is read-only</span>
                 </div>
 
                 <!-- Live Historical Activity List Paint Target Row -->
@@ -423,8 +552,18 @@
     <!-- Script Orchestrator: Pulls, compiles, and frames relational histories instantly -->
     <script>
         const activeToken = localStorage.getItem('token');
-        const activeRequestId = "<%= requestId %>"; // Injected safely from backend express view router params
+        const requestDetailsConfig = document.body.dataset;
+        const activeRequestId = requestDetailsConfig.requestId || '';
+        const activeRole = requestDetailsConfig.activeRole || '';
+        const canEditApplication = requestDetailsConfig.canEditApplication === 'true';
+        const canOverrideCivilIdConflicts = requestDetailsConfig.canOverrideCivilIdConflicts === 'true';
+        const editableSiteScopeId = requestDetailsConfig.editableSiteScopeId || '';
         let currentRequestData = null;
+        let civilIdConflictCheckPassed = false;
+        let civilIdConflictFound = false;
+        let civilIdAssignmentConflict = false;
+        let civilIdOverrideAllowed = false;
+        let civilIdConflictBannerVisible = false;
 
         if (!activeToken) { window.location.href = "/user/login-page"; }
 
@@ -440,6 +579,10 @@
 
                 const req = data.request;
                 currentRequestData = req;
+                const editButton = document.getElementById('btn_edit_application');
+                if (editButton) {
+                    editButton.classList.toggle('hidden', ['Approved', 'Rejected', 'Cancelled'].includes(req.status));
+                }
 
                 // 1. Map static text biometric data fields
                 document.getElementById('lbl_worker_name').innerText = req.employee_name || '--';
@@ -460,6 +603,9 @@
                 document.getElementById('lbl_site').innerText = req.target_site_id ? `${req.target_site_id.site_name.toUpperCase()} (${req.target_site_id.location || req.target_site_id.site_code || ''})` : 'Global Core';
                 document.getElementById('lbl_lodging').innerText = req.accommodation_type || '--';
                 document.getElementById('lbl_urgency').innerText = req.urgency || '--';
+                document.getElementById('lbl_contract_company').innerText = req.sub_company_id && req.sub_company_id.supplier_name
+                    ? req.sub_company_id.supplier_name
+                    : 'Company not linked';
                 document.getElementById('lbl_sponsor').innerText = req.sponsor_company || '--';
 
                 // 2. Configure compliance text viewers link anchors
@@ -471,6 +617,7 @@
                     wqtBtn.href = req.wqt_file_url;
                     wqtBtn.classList.remove('hidden');
                 }
+                renderDocumentHistory(req);
 
                 // 3. Draw independent multi-gate clearance status badge layout states
                 mapIndependentGateBadge('badge_medic_gate', 'lbl_medic_comment', req.medical_status, req.medical_comment);
@@ -490,8 +637,14 @@
                 gBadge.innerText = lifecycleStatus;
                 gBadge.className = `status-badge ${lifecycleTone} text-xs px-3 py-1.5 font-black uppercase tracking-wider rounded-xl`;
 
-                // 4. CHECK CIVIL ID CONFLICT AT ANOTHER SITE (HO Warning)
-                checkAndRenderCivilIdActiveConflict(data.active_conflict, req.civil_id);
+                // Check conflicts only before an eligible Head Office user issues the Subcon ID.
+                const canCheckHoCivilIdConflict = ['HO', 'ERP_TEAM', 'DEVELOPER'].includes(activeRole)
+                    && req.status === 'Pending HO Approval';
+                if (canCheckHoCivilIdConflict) {
+                    await checkAndRenderCivilIdActiveConflict(data.active_conflict);
+                } else {
+                    setHoApprovalConflictState(false, { checkComplete: true });
+                }
 
                 // 5. RENDER HO ACTIONS CONSOLE IF APPLICABLE
                 checkAndRenderHoConsole(req);
@@ -510,47 +663,329 @@
             } catch (err) { alert("Console Initialization Fault: " + err.message); }
         }
 
-        async function checkAndRenderCivilIdActiveConflict(preloadedConflict, civilId) {
+        function dateForInput(value) {
+            if (!value) return '';
+            const date = new Date(value);
+            return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+        }
+
+        function renderDocumentHistory(request) {
+            const container = document.getElementById('documentHistoryList');
+            if (!container) return;
+            container.replaceChildren();
+
+            const gates = [
+                { key: 'medical', label: 'Medical certificate', currentUrl: request.medical_file_url },
+                { key: 'hse', label: 'Safety clearance', currentUrl: request.hse_file_url },
+                { key: 'wqt', label: 'Welder qualification', currentUrl: request.wqt_file_url }
+            ];
+            let totalVersions = 0;
+
+            gates.forEach(gate => {
+                const versions = (Array.isArray(request.document_history) ? request.document_history : [])
+                    .filter(entry => entry.gate === gate.key)
+                    .map(entry => ({ ...entry, isCurrent: entry.file_url === gate.currentUrl }));
+                if (gate.currentUrl && !versions.some(entry => entry.file_url === gate.currentUrl)) {
+                    const highestVersion = versions.reduce((max, entry) => Math.max(max, Number(entry.version) || 0), 0);
+                    versions.push({
+                        gate: gate.key,
+                        file_url: gate.currentUrl,
+                        version: highestVersion + 1,
+                        uploaded_at: request.updatedAt || request.createdAt,
+                        uploader_label: 'Latest file',
+                        isCurrent: true
+                    });
+                }
+                if (!versions.length) return;
+                totalVersions += versions.length;
+                versions.sort((first, second) => Number(first.version) - Number(second.version));
+
+                const card = document.createElement('div');
+                card.className = 'rounded-xl border border-slate-800 bg-slate-900 p-4';
+                const heading = document.createElement('h4');
+                heading.className = 'mb-3 text-xs font-black uppercase tracking-wider text-slate-200';
+                heading.textContent = gate.label;
+                card.appendChild(heading);
+
+                versions.forEach(entry => {
+                    const row = document.createElement('div');
+                    row.className = 'flex items-center justify-between gap-3 border-t border-slate-800 py-2';
+                    const details = document.createElement('div');
+                    details.className = 'min-w-0';
+                    const title = document.createElement('p');
+                    title.className = 'text-xs font-bold text-slate-200';
+                    title.textContent = `Version ${entry.version || 1}${entry.isCurrent ? ' - Latest' : ' - Previous'}`;
+                    const metadata = document.createElement('p');
+                    metadata.className = 'mt-0.5 text-[10px] text-slate-400';
+                    const timestamp = entry.uploaded_at ? new Date(entry.uploaded_at) : null;
+                    const dateText = timestamp && !Number.isNaN(timestamp.getTime())
+                        ? timestamp.toLocaleString('en-GB')
+                        : 'Date not recorded';
+                    metadata.textContent = `${entry.uploader_label || 'Application user'} · ${dateText}`;
+                    details.append(title, metadata);
+
+                    const link = document.createElement('a');
+                    const separator = String(entry.file_url || '').includes('?') ? '&' : '?';
+                    link.href = `${entry.file_url || '#'}${activeToken ? `${separator}token=${encodeURIComponent(activeToken)}` : ''}`;
+                    link.target = '_blank';
+                    link.rel = 'noopener';
+                    link.className = 'shrink-0 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-[10px] font-bold text-blue-200 hover:bg-blue-500/20';
+                    link.textContent = 'Open PDF';
+                    row.append(details, link);
+                    card.appendChild(row);
+                });
+                container.appendChild(card);
+            });
+
+            if (!totalVersions) {
+                const empty = document.createElement('p');
+                empty.className = 'text-xs text-slate-400';
+                empty.textContent = 'No documents are attached to this application.';
+                container.appendChild(empty);
+            }
+        }
+
+        async function populateEditOptions(request) {
+            const [designationResponse, siteResponse] = await Promise.all([
+                fetch('/designation/all', { headers: { 'Authorization': `Bearer ${activeToken}` } }),
+                fetch('/site/all', { headers: { 'Authorization': `Bearer ${activeToken}` } })
+            ]);
+            const [designationData, siteData] = await Promise.all([
+                designationResponse.json(),
+                siteResponse.json()
+            ]);
+            if (!designationResponse.ok || !siteResponse.ok) {
+                throw new Error("We couldn't load the available trades and sites. Please try again.");
+            }
+
+            const selectedDesignation = request.designation_id && (request.designation_id._id || request.designation_id);
+            const selectedSite = request.target_site_id && (request.target_site_id._id || request.target_site_id);
+            const designationSelect = document.getElementById('editDesignation');
+            const siteSelect = document.getElementById('editTargetSite');
+            designationSelect.replaceChildren(new Option('Select a trade', ''));
+            siteSelect.replaceChildren(new Option('Select a work site', ''));
+
+            (designationData.designations || []).forEach(item => {
+                if (item.status !== 'Inactive' || String(item._id) === String(selectedDesignation)) {
+                    designationSelect.add(new Option(item.title || 'Trade', item._id));
+                }
+            });
+            (siteData.sites || []).forEach(item => {
+                const inAssignedSiteScope = !editableSiteScopeId || String(item._id) === editableSiteScopeId;
+                if (inAssignedSiteScope && (item.status === 'Active' || String(item._id) === String(selectedSite))) {
+                    const label = item.site_code ? `${item.site_name} (${item.site_code})` : item.site_name;
+                    siteSelect.add(new Option(label || 'Work site', item._id));
+                }
+            });
+            designationSelect.value = String(selectedDesignation || '');
+            siteSelect.value = String(selectedSite || '');
+        }
+
+        async function openEditApplicationModal() {
+            if (!canEditApplication || !currentRequestData
+                || ['Approved', 'Rejected', 'Cancelled'].includes(currentRequestData.status)) return;
+
+            try {
+                await populateEditOptions(currentRequestData);
+                document.getElementById('editEmployeeName').value = currentRequestData.employee_name || '';
+                document.getElementById('editCivilId').value = currentRequestData.civil_id || '';
+                document.getElementById('editNationality').value = currentRequestData.nationality || '';
+                document.getElementById('editMobileNumber').value = currentRequestData.mobile_number || '';
+                document.getElementById('editDob').value = dateForInput(currentRequestData.dob);
+                document.getElementById('editCivilExpiry').value = dateForInput(currentRequestData.civil_expire);
+                document.getElementById('editAccommodation').value = currentRequestData.accommodation_type || '';
+                document.getElementById('editSponsorCompany').value = currentRequestData.sponsor_company || '';
+                document.getElementById('editUrgency').value = currentRequestData.urgency || 'Normal';
+                document.getElementById('editRemarks').value = currentRequestData.remarks || '';
+                const modal = document.getElementById('editApplicationModal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } catch (error) {
+                alert(error.message || "We couldn't open the application editor.");
+            }
+        }
+
+        function closeEditApplicationModal() {
+            const modal = document.getElementById('editApplicationModal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function saveApplicationEdits(event) {
+            event.preventDefault();
+            if (!canEditApplication) return;
+
+            const button = document.getElementById('btnSaveApplicationEdits');
+            const payload = {
+                employee_name: document.getElementById('editEmployeeName').value,
+                civil_id: document.getElementById('editCivilId').value,
+                nationality: document.getElementById('editNationality').value,
+                mobile_number: document.getElementById('editMobileNumber').value,
+                dob: document.getElementById('editDob').value,
+                civil_expire: document.getElementById('editCivilExpiry').value,
+                designation_id: document.getElementById('editDesignation').value,
+                target_site_id: document.getElementById('editTargetSite').value,
+                accommodation_type: document.getElementById('editAccommodation').value,
+                sponsor_company: document.getElementById('editSponsorCompany').value,
+                urgency: document.getElementById('editUrgency').value,
+                remarks: document.getElementById('editRemarks').value
+            };
+
+            if (button) {
+                button.disabled = true;
+                button.textContent = 'Saving...';
+            }
+            try {
+                const response = await fetch(`/mobilization/update-application/${activeRequestId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${activeToken}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || "We couldn't save the application changes.");
+
+                closeEditApplicationModal();
+                alert(data.message);
+                await initializeRequestDetailedConsole();
+            } catch (error) {
+                alert(error.message || "We couldn't save the application changes.");
+            } finally {
+                if (button) {
+                    button.disabled = false;
+                    button.textContent = 'Save changes';
+                }
+            }
+        }
+
+        async function checkAndRenderCivilIdActiveConflict(preloadedConflict) {
             const warningBanner = document.getElementById('banner_active_deployment_warning');
+            const checkFailure = document.getElementById('civilIdCheckFailure');
             const warningText = document.getElementById('txt_active_deployment_warning');
+            const conflictEmployeeLbl = document.getElementById('lbl_conflict_employee');
             const conflictSiteLbl = document.getElementById('lbl_conflict_site');
             const conflictSubconLbl = document.getElementById('lbl_conflict_subcon');
-
+            const conflictStatusLbl = document.getElementById('lbl_conflict_status');
+            if (checkFailure) checkFailure.classList.add('hidden');
+            setHoApprovalConflictState(false, { checkComplete: false });
             if (preloadedConflict) {
-                renderConflictDetails(preloadedConflict);
+                renderConflictDetails(preloadedConflict, null, {
+                    checkComplete: true,
+                    conflictFound: true,
+                    assignmentConflict: true,
+                    allowOverride: canOverrideCivilIdConflicts
+                });
                 return;
             }
 
-            // Fallback: Query dedicated active deployment check endpoint
             try {
                 const res = await fetch(`/admin-review/check-active-deployment/${activeRequestId}`, {
                     headers: { 'Authorization': `Bearer ${activeToken}` }
                 });
-                if (!res.ok) return;
                 const data = await res.json();
-                if (data.hasActiveConflict && data.conflictDeployments && data.conflictDeployments.length > 0) {
-                    const c = data.conflictDeployments[0];
+                if (!res.ok) throw new Error(data.message || "We couldn't check for an existing worker assignment.");
+                const deployments = data.conflictDeployments || data.activeDeployments || [];
+                const hasOpenApplications = (data.duplicateApplications || []).length > 0;
+                if (data.hasActiveConflict && deployments.length > 0) {
+                    const c = deployments[0];
+                    const warning = hasOpenApplications
+                        ? `${data.warningMessage} Another open application also exists and must be resolved; the override option cannot bypass that application.`
+                        : data.warningMessage;
                     renderConflictDetails({
+                        employee_name: c.employee_name,
                         subcon_id: c.subcon_id,
+                        employment_status: c.employment_status,
                         current_site_id: { site_name: c.site_name, site_code: c.site_code, location: c.location }
-                    }, data.warningMessage);
+                    }, warning, {
+                        checkComplete: true,
+                        conflictFound: true,
+                        assignmentConflict: true,
+                        allowOverride: canOverrideCivilIdConflicts && !hasOpenApplications
+                    });
+                } else if (data.hasActiveConflict && data.duplicateApplications && data.duplicateApplications.length > 0) {
+                    warningText.textContent = data.warningMessage;
+                    conflictEmployeeLbl.textContent = data.duplicateApplications[0].employee_name || "Another application";
+                    conflictSiteLbl.textContent = "Another application";
+                    conflictSubconLbl.textContent = "Not issued";
+                    conflictStatusLbl.textContent = data.duplicateApplications[0].status;
+                    const resolutionLink = document.getElementById('link_conflict_resolution');
+                    if (resolutionLink) {
+                        resolutionLink.href = '/user/dashboard-view';
+                        resolutionLink.textContent = 'Open Head Office Dashboard';
+                    }
+                    warningBanner.classList.remove('hidden');
+                    setHoApprovalConflictState(true, { checkComplete: true, conflictFound: true });
                 } else {
-                    warningBanner.classList.add('hidden');
+                    setHoApprovalConflictState(false, { checkComplete: true });
                 }
-            } catch (e) {
-                console.warn("Could not check civil ID deployment conflict:", e.message);
+            } catch (error) {
+                console.warn("Could not check for an existing worker assignment:", error.message);
+                if (warningBanner) warningBanner.classList.add('hidden');
+                if (checkFailure) checkFailure.classList.remove('hidden');
+                setHoApprovalConflictState(false, { checkComplete: false });
             }
 
-            function renderConflictDetails(conflictObj, customWarning) {
+            function renderConflictDetails(conflictObj, customWarning, conflictOptions) {
                 const siteName = (conflictObj.current_site_id && conflictObj.current_site_id.site_name) || "Another Worksite";
                 const siteCode = (conflictObj.current_site_id && conflictObj.current_site_id.site_code) ? ` (${conflictObj.current_site_id.site_code})` : "";
                 const subcon = conflictObj.subcon_id || "N/A";
+                const existingWorkerName = conflictObj.employee_name || "This worker";
 
-                warningText.innerText = customWarning || `Worker with Civil ID ${civilId} is currently registered as ACTIVE at ${siteName}${siteCode}. Authorizing this request will deactivate the previous deployment and reassign the worker to this site.`;
+                const isPendingAllocation = conflictObj.employment_status === "Pending Allocation";
+                const state = isPendingAllocation ? "Pending joining date (legacy)" : "Active";
+                warningText.innerText = customWarning || (isPendingAllocation
+                    ? `${existingWorkerName} already has Subcon ID ${subcon} for this Civil ID, but the legacy profile is missing its joining date at ${siteName}${siteCode}. Complete that profile or resolve it before issuing another ID.`
+                    : `${existingWorkerName} already has an active worker profile for this Civil ID at ${siteName}${siteCode} with Subcon ID ${subcon}. Use that profile or resolve it before issuing a replacement ID.`);
+                conflictEmployeeLbl.innerText = conflictObj.employee_name || "Existing worker profile";
                 conflictSiteLbl.innerText = `${siteName}${siteCode}`;
                 conflictSubconLbl.innerText = subcon;
+                conflictStatusLbl.innerText = state;
+                const resolutionLink = document.getElementById('link_conflict_resolution');
+                if (resolutionLink) {
+                    resolutionLink.href = '/site/manage-sites';
+                    resolutionLink.textContent = 'Open Site Management';
+                }
                 warningBanner.classList.remove('hidden');
+                setHoApprovalConflictState(true, conflictOptions || { checkComplete: true, conflictFound: true, assignmentConflict: true });
             }
+        }
+
+        function refreshDetailsCivilIdOverrideControls() {
+            const overrideOptions = document.getElementById('detailsCivilIdOverrideOptions');
+            const consent = document.getElementById('detailsCivilIdOverrideChecked');
+            const reason = document.getElementById('detailsCivilIdOverrideReason');
+            const canOverride = civilIdAssignmentConflict && civilIdOverrideAllowed && canOverrideCivilIdConflicts;
+            const overrideConfirmed = canOverride && consent && consent.checked && reason && reason.value.trim().length >= 10;
+            const autoButton = document.getElementById('btn_auto_generate_subcon_id');
+            const approveButton = document.getElementById('btn_approve_ho');
+            const banner = document.getElementById('banner_active_deployment_warning');
+            if (overrideOptions) overrideOptions.classList.toggle('hidden', !canOverride);
+            if (autoButton) {
+                autoButton.disabled = !civilIdConflictCheckPassed;
+                autoButton.classList.toggle('opacity-50', autoButton.disabled);
+                autoButton.classList.toggle('cursor-not-allowed', autoButton.disabled);
+                autoButton.setAttribute('aria-disabled', String(autoButton.disabled));
+            }
+            if (approveButton) {
+                approveButton.disabled = !civilIdConflictCheckPassed || (civilIdConflictFound && !overrideConfirmed);
+                approveButton.classList.toggle('opacity-50', approveButton.disabled);
+                approveButton.classList.toggle('cursor-not-allowed', approveButton.disabled);
+                approveButton.setAttribute('aria-disabled', String(approveButton.disabled));
+            }
+            if (banner) banner.classList.toggle('hidden', !civilIdConflictBannerVisible);
+        }
+
+        function setHoApprovalConflictState(showBanner, options) {
+            const state = options || {};
+            civilIdConflictCheckPassed = state.checkComplete === undefined ? !showBanner : Boolean(state.checkComplete);
+            civilIdConflictFound = Boolean(state.conflictFound);
+            civilIdAssignmentConflict = Boolean(state.assignmentConflict);
+            civilIdOverrideAllowed = Boolean(state.allowOverride);
+            civilIdConflictBannerVisible = Boolean(showBanner);
+            refreshDetailsCivilIdOverrideControls();
         }
 
         function checkAndRenderHoConsole(req) {
@@ -564,6 +999,13 @@
                 const subconInput = document.getElementById('txt_ho_subcon_id');
                 if (subconInput && !subconInput.value.trim() && req.subcon_id) {
                     subconInput.value = req.subcon_id;
+                }
+                const joiningDateInput = document.getElementById('txt_ho_joining_date');
+                if (joiningDateInput) {
+                    const joiningDate = req.joining_date ? new Date(req.joining_date) : null;
+                    joiningDateInput.value = joiningDate && !Number.isNaN(joiningDate.getTime())
+                        ? joiningDate.toISOString().slice(0, 10)
+                        : '';
                 }
             } else {
                 hoConsole.classList.add('hidden');
@@ -609,6 +1051,10 @@
         }
 
         async function handleAutoGenerateSubconId() {
+            if (!civilIdConflictCheckPassed) {
+                alert("Check the existing Civil ID profile before generating a Subcon ID.");
+                return;
+            }
             const btn = document.getElementById('btn_auto_generate_subcon_id');
             const input = document.getElementById('txt_ho_subcon_id');
             const feedback = document.getElementById('subcon_gen_feedback');
@@ -635,17 +1081,34 @@
                 alert("Error auto-generating Subcon ID: " + err.message);
             } finally {
                 btn.disabled = false;
-                btn.innerHTML = `<span>⚡ Auto-Generate Subcon ID</span>`;
+                btn.innerHTML = `<span>⚡ Generate ID now (optional)</span>`;
             }
         }
 
         async function handleHoDecision(decisionAction) {
-            const subconId = document.getElementById('txt_ho_subcon_id').value.trim();
+            let subconId = document.getElementById('txt_ho_subcon_id').value.trim();
+            const subconInput = document.getElementById('txt_ho_subcon_id');
+            const approveButton = document.getElementById('btn_approve_ho');
+            const joiningDate = document.getElementById('txt_ho_joining_date').value;
+            const overrideConsent = document.getElementById('detailsCivilIdOverrideChecked');
+            const overrideReason = document.getElementById('detailsCivilIdOverrideReason')
+                ? document.getElementById('detailsCivilIdOverrideReason').value.trim()
+                : '';
             const comment = document.getElementById('txt_ho_comment').value.trim() || 'Approved by Head Office Operations';
 
-            if (decisionAction === 'Approved' && !subconId) {
-                alert('Please enter or click "⚡ Auto-Generate Subcon ID" before authorizing this worker.');
-                document.getElementById('txt_ho_subcon_id').focus();
+            if (decisionAction === 'Approved' && !civilIdConflictCheckPassed) {
+                alert("Check the existing Civil ID profile and resolve any open-application conflict before approving.");
+                return;
+            }
+            if (decisionAction === 'Approved' && !joiningDate) {
+                alert("Set the employee's joining date before approving and issuing the Subcon ID.");
+                document.getElementById('txt_ho_joining_date').focus();
+                return;
+            }
+            if (decisionAction === 'Approved'
+                && civilIdConflictFound
+                && (!civilIdOverrideAllowed || !overrideConsent || !overrideConsent.checked || overrideReason.length < 10)) {
+                alert("Resolve the existing assignment or confirm the HO override and provide a clear reason (at least 10 characters).");
                 return;
             }
 
@@ -654,6 +1117,23 @@
             }
 
             try {
+                if (decisionAction === 'Approved' && !subconId) {
+                    if (approveButton) {
+                        approveButton.disabled = true;
+                        approveButton.textContent = 'Generating ID...';
+                    }
+                    const generatedResponse = await fetch(`/admin-review/generate-subcon-id/${activeRequestId}`, {
+                        headers: { 'Authorization': `Bearer ${activeToken}` }
+                    });
+                    const generatedData = await generatedResponse.json();
+                    if (!generatedResponse.ok) throw new Error(generatedData.message || 'Subcon ID generation failed.');
+                    subconId = generatedData.subcon_id;
+                    subconInput.value = subconId;
+                }
+                if (decisionAction === 'Approved' && approveButton) {
+                    approveButton.disabled = true;
+                    approveButton.textContent = 'Issuing Subcon ID...';
+                }
                 const res = await fetch('/admin-review/ho-clearance', {
                     method: 'PUT',
                     headers: {
@@ -664,6 +1144,8 @@
                         requestId: activeRequestId,
                         action: decisionAction,
                         subcon_id: subconId,
+                        joining_date: joiningDate,
+                        civil_id_override_reason: overrideReason,
                         comment
                     })
                 });
@@ -675,6 +1157,11 @@
                 await initializeRequestDetailedConsole();
             } catch (err) {
                 alert("HO Action Error: " + err.message);
+            } finally {
+                if (approveButton) {
+                    approveButton.innerHTML = '<span>✅ Authorize & Issue Subcon ID</span>';
+                    refreshDetailsCivilIdOverrideControls();
+                }
             }
         }
 
@@ -697,7 +1184,8 @@
             document.getElementById('gp_nationality').innerText = req.nationality || '--';
             document.getElementById('gp_dob').innerText = req.dob ? new Date(req.dob).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '--';
             document.getElementById('gp_designation').innerText = req.designation_id ? req.designation_id.title : 'Expatriate Labor';
-            document.getElementById('gp_employer').innerText = req.sponsor_company || (req.sub_company_id && req.sub_company_id.supplier_name) || 'SAS Subcontractor Partner';
+            document.getElementById('gp_employer').innerText = (req.sub_company_id && req.sub_company_id.supplier_name)
+                || 'Contract company not linked';
             document.getElementById('gp_mobile').innerText = req.mobile_number || '--';
 
             const siteName = req.target_site_id ? req.target_site_id.site_name.toUpperCase() : 'SAS SITE OPERATIONS';
@@ -706,10 +1194,7 @@
             document.getElementById('gp_site').innerText = `${siteName} ${siteCode}`;
             document.getElementById('gp_location').innerText = location;
 
-            let housingText = req.accommodation_type || 'Bed Pending Allocation';
-            if (req.room_number) {
-                housingText = `Room ${req.room_number} (${req.accommodation_type || 'Lodging'})`;
-            }
+            const housingText = req.accommodation_type || 'Accommodation not specified';
             document.getElementById('gp_housing').innerText = housingText;
 
             // Welder WQT stamp customization
@@ -730,7 +1215,7 @@
             const tx = document.getElementById(textId);
             
             bg.innerText = stateValue;
-            tx.innerText = noteText || "Awaiting evaluation check-in loops...";
+            tx.innerText = window.SASUserMessages.formatReviewerComment(noteText) || "Awaiting review.";
 
             if (stateValue === 'Approved') bg.className = "status-badge status-badge--approved px-2 py-0.5 font-black text-[10px] uppercase rounded border bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
             else if (stateValue === 'Resubmit') bg.className = "status-badge status-badge--rejected px-2 py-0.5 font-black text-[10px] uppercase rounded border bg-rose-500/10 text-rose-400 border-rose-500/20";
@@ -744,7 +1229,7 @@
             container.innerHTML = '';
 
             if (!historyArray || historyArray.length === 0) {
-                container.innerHTML = `<div class="text-xs text-slate-500 font-semibold italic p-4 text-center">No system operations snapshots cataloged for this packet timeline.</div>`;
+                container.innerHTML = `<div class="text-xs text-slate-500 font-semibold italic p-4 text-center">No activity has been recorded for this application yet.</div>`;
                 return;
             }
 
@@ -753,10 +1238,12 @@
                 const row = document.createElement('div');
                 row.className = "bg-slate-900 p-3.5 rounded-xl border border-slate-800/60 text-xs flex justify-between items-start gap-4 flex-wrap hover:border-slate-700/40 transition mb-3";
                 
+                const rawAction = String(log.action || 'Update');
+                const displayAction = window.SASUserMessages.formatHistoryAction(rawAction);
                 let logBadgeClass = 'bg-slate-800 text-slate-400 border-slate-700';
-                if (log.action === 'Submitted' || log.action === 'Resubmitted') logBadgeClass = 'bg-blue-500/10 text-blue-400 border-blue-500/20 font-bold';
-                else if (log.action === 'Approved' || log.action.includes('Room') || log.action.includes('Passed') || log.action.includes('HO Approved')) logBadgeClass = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 font-bold';
-                else if (log.action.includes('Resubmit') || log.action === 'Cancelled' || log.action.includes('Rejected')) logBadgeClass = 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold';
+                if (rawAction === 'Submitted' || rawAction === 'Resubmitted') logBadgeClass = 'bg-blue-500/10 text-blue-400 border-blue-500/20 font-bold';
+                else if (rawAction === 'Approved' || rawAction.includes('Room') || rawAction.includes('Passed') || rawAction.includes('HO Approved')) logBadgeClass = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 font-bold';
+                else if (rawAction.includes('Resubmit') || rawAction === 'Cancelled' || rawAction.includes('Rejected')) logBadgeClass = 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold';
 
                 const logTime = new Date(log.timestamp).toLocaleString('en-GB', { 
                     day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' 
@@ -768,31 +1255,31 @@
                 if (log.by_user) {
                     if (typeof log.by_user === 'object' && log.by_user !== null) {
                         displayExecutorName = log.by_user.name || "System Portal";
-                        displayExecutorRole = log.by_user.role ? `[${log.by_user.role}]` : "";
+                        displayExecutorRole = window.SASUserMessages.formatRoleLabel(log.by_user.role);
                     } else if (typeof log.by_user === 'string') {
                         const cleanUserStr = log.by_user.trim();
                         if (cleanUserStr.length === 24 && /^[0-9a-fA-F]+$/.test(cleanUserStr)) {
-                            displayExecutorName = `User ID: ${cleanUserStr.substring(0, 8)}...`;
-                            displayExecutorRole = "[COORDINATOR]";
+                            displayExecutorName = "Application user";
                         } else {
                             displayExecutorName = cleanUserStr;
                             if (cleanUserStr.toLowerCase().includes("portal") || cleanUserStr.toLowerCase().includes("supplier")) {
-                                displayExecutorRole = "[SUPPLIER]";
+                                displayExecutorName = "Supplier team";
                             }
                         }
                     }
                 }
+                const displayNotes = window.SASUserMessages.formatHistoryNote(log.notes);
 
                 row.innerHTML = `
                     <div class="space-y-1.5 flex-1 min-w-[250px]">
                         <div class="flex items-center gap-2 flex-wrap">
-                            <span class="px-2 py-0.5 rounded border text-[9px] font-black uppercase tracking-wider ${logBadgeClass}">${log.action}</span>
+                            <span class="px-2 py-0.5 rounded border text-[9px] font-black uppercase tracking-wider ${logBadgeClass}">${window.SASUserMessages.escapeHtml(displayAction)}</span>
                             <div class="font-extrabold text-slate-300">
-                                Executed by: <span class="text-white">${displayExecutorName}</span> 
-                                <span class="text-emerald-500 font-mono text-[10px] font-black tracking-wide">${displayExecutorRole}</span>
+                                Updated by: <span class="text-white">${window.SASUserMessages.escapeHtml(displayExecutorName)}</span>
+                                <span class="text-emerald-500 font-mono text-[10px] font-black tracking-wide">${window.SASUserMessages.escapeHtml(displayExecutorRole)}</span>
                             </div>
                         </div>
-                        <div class="text-xs text-slate-400 font-medium pl-1 leading-relaxed border-l-2 border-slate-800/80 mt-1">${log.notes || 'No notes left for this verification lane.'}</div>
+                        <div class="text-xs text-slate-400 font-medium pl-1 leading-relaxed border-l-2 border-slate-800/80 mt-1">${window.SASUserMessages.escapeHtml(displayNotes)}</div>
                     </div>
                     <div class="font-mono text-[10px] text-slate-500 font-bold shrink-0 mt-0.5">⏱️ ${logTime}</div>
                 `;
@@ -801,7 +1288,11 @@
         }
 
         // Initialize script parameters pipeline
-        initializeRequestDetailedConsole();
+        initializeRequestDetailedConsole().then(() => {
+            if (canEditApplication && window.location.hash === '#edit-application') {
+                openEditApplicationModal();
+            }
+        });
     </script>
 </body>
 </html>

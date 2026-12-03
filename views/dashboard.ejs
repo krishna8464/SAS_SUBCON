@@ -7,7 +7,13 @@
   <title>SAS_SUBCON - Role Dashboard</title>
   <link rel="icon" type="image/svg+xml" href="/images/sas-subcon-favicon.svg?v=2">
   <link rel="stylesheet" href="/css/dashboard.css">
-  <script src="/js/professional_ui.js"></script><link rel="stylesheet" href="/css/theme.css?v=6"><link rel="stylesheet" href="/css/company_brand.css"><script src="/js/theme_manager.js"></script><script src="/js/company_brand.js"></script>
+  <link rel="stylesheet" href="/css/theme.css?v=12">
+  <link rel="stylesheet" href="/css/company_brand.css">
+  <script src="/js/auth_guard.js?v=10"></script>
+  <script src="/js/user_messages.js"></script>
+  <script src="/js/professional_ui.js"></script>
+  <script src="/js/theme_manager.js"></script>
+  <script defer src="/js/company_brand.js"></script>
 </head>
 <body class="sas-dashboard bg-slate-900 min-h-screen text-slate-100 font-sans antialiased"
   data-page-permissions="<%= JSON.stringify(pagePermissions || {}) %>">
@@ -99,14 +105,29 @@
             </div>
           </div>
 
+          <% if (pagePermissions['head-office-queue'] && pagePermissions['head-office-queue'].includes('edit')) { %>
+          <div id="hoBatchToolbar" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-500/20 bg-violet-500/5 px-4 py-3">
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-300">
+              <input id="hoSelectAllEligible" type="checkbox" onchange="toggleAllVisibleHoBatchSelection(this.checked)" class="rounded border-slate-600 bg-slate-900">
+              Select eligible applications on this page
+            </label>
+            <div class="flex flex-wrap items-center gap-3">
+              <span id="hoBatchSelectedCount" class="text-xs text-slate-400" aria-live="polite">0 selected</span>
+              <button id="hoBatchIssueButton" type="button" onclick="openHoBatchIssueModal()" disabled class="rounded-lg bg-violet-600 px-4 py-2 text-[10px] font-black uppercase tracking-wider text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40">Create IDs &amp; Set Joining Dates</button>
+            </div>
+            <p class="w-full text-[10px] text-slate-500">Select applications that are ready for HO approval and have no unresolved Civil ID conflict. Each selected worker gets a separate joining date and auto-generated Subcon ID. Up to 25 per batch.</p>
+          </div>
+          <% } %>
+
           <div id="hoPendingView" class="dashboard-table-wrap overflow-x-auto">
             <table class="dashboard-table w-full text-left border-collapse min-w-[1100px]">
               <thead>
                 <tr class="border-b border-slate-800 text-slate-400 text-[10px] uppercase tracking-wider font-bold">
                   <th class="px-3 py-3">Worker</th>
-                  <th class="px-3 py-3">Site / Supplier</th>
+                  <th class="px-3 py-3">Site / Contract Company</th>
                   <th class="px-3 py-3">Gate Status</th>
                   <th class="px-3 py-3">Document Review</th>
+                  <th class="px-3 py-3">Current Stage / Waiting</th>
                   <th class="px-3 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -127,7 +148,7 @@
                 <thead>
                   <tr class="border-b border-slate-800 text-slate-400 text-[10px] uppercase tracking-wider font-bold">
                     <th class="px-3 py-3">Worker</th>
-                    <th class="px-3 py-3">Site / Supplier</th>
+                    <th class="px-3 py-3">Site / Contract Company</th>
                     <th class="px-3 py-3">Final Status</th>
                     <th class="px-3 py-3">Document Review</th>
                     <th class="px-3 py-3 text-right">Actions</th>
@@ -158,6 +179,31 @@
     </div>
   </div>
 
+  <div id="hoBatchIssueModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[65] p-4 overflow-y-auto">
+    <div class="mx-auto mt-8 w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-6 py-4">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-[0.25em] text-violet-400">Head Office batch</p>
+          <h3 class="mt-1 text-xl font-black text-white">Create IDs &amp; Set Joining Dates</h3>
+        </div>
+        <button type="button" onclick="closeHoBatchIssueModal()" class="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold uppercase text-slate-200">Close</button>
+      </div>
+      <div class="space-y-4 p-6">
+        <p class="text-xs text-slate-400">Enter a separate joining date for every worker. Subcon IDs are generated and issued as each application is approved. A conflict or failed application is reported without stopping the remaining eligible applications.</p>
+        <div id="hoBatchIssueRows" class="max-h-[45vh] space-y-3 overflow-y-auto pr-1"></div>
+        <div>
+          <label for="hoBatchApprovalComment" class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Shared HO approval note (optional)</label>
+          <textarea id="hoBatchApprovalComment" rows="2" maxlength="1000" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" placeholder="Applied to each successful approval"></textarea>
+        </div>
+        <div id="hoBatchIssueResults" class="hidden space-y-2 rounded-xl border border-slate-700 bg-slate-950 p-3" aria-live="polite"></div>
+        <div class="flex justify-end gap-2 border-t border-slate-800 pt-4">
+          <button type="button" onclick="closeHoBatchIssueModal()" class="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-300">Close</button>
+          <button id="submitHoBatchIssueButton" type="button" onclick="submitHoBatchIssue()" class="rounded-xl bg-violet-600 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white hover:bg-violet-500">Create IDs &amp; Issue</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="hoApprovalModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 p-4 overflow-y-auto">
     <div class="max-w-5xl mx-auto mt-8 bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden">
       <div class="bg-slate-950 border-b border-slate-800 px-6 py-4 flex items-center justify-between">
@@ -165,7 +211,10 @@
           <p class="text-[10px] uppercase tracking-[0.25em] text-violet-400 font-bold">Head Office Review</p>
           <h3 id="hoModalTitle" class="text-2xl font-black text-white mt-1">Worker Mobilization Record</h3>
         </div>
-        <button onclick="closeHoModal()" class="bg-slate-800 text-slate-200 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold uppercase tracking-wider">Close</button>
+        <div class="flex items-center gap-2">
+          <a id="hoFullDetailsLink" href="#" class="bg-blue-600/15 text-blue-300 border border-blue-500/30 rounded-xl px-3 py-2 text-xs font-bold uppercase tracking-wider hover:bg-blue-600 hover:text-white">Full details / edit</a>
+          <button onclick="closeHoModal()" class="bg-slate-800 text-slate-200 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold uppercase tracking-wider">Close</button>
+        </div>
       </div>
 
       <div class="p-6 space-y-6">
@@ -215,7 +264,7 @@
             <div id="modalDob" class="text-[11px] text-slate-500 mt-1">--</div>
           </div>
           <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
-            <p class="text-[10px] uppercase tracking-wider text-slate-500 mb-2">Site / Supplier</p>
+            <p class="text-[10px] uppercase tracking-wider text-slate-500 mb-2">Site / Contract Company</p>
             <div id="modalSite" class="text-base font-bold text-slate-200">--</div>
             <div id="modalSupplier" class="text-[11px] text-slate-500 mt-1">--</div>
           </div>
@@ -224,16 +273,18 @@
             <div id="modalStatus" class="inline-flex px-2 py-1 rounded-full text-[10px] uppercase font-black tracking-wider bg-amber-500/10 text-amber-300 border border-amber-500/20">--</div>
           </div>
         </div>
+        <div id="modalStageWait" class="rounded-xl border border-violet-500/20 bg-violet-500/5 px-4 py-3 text-xs text-violet-100" aria-live="polite">Current stage: --</div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div class="bg-slate-950 border border-slate-800 rounded-2xl p-5">
             <h4 class="text-xs uppercase tracking-[0.25em] text-emerald-400 font-bold mb-4">Employee Summary</h4>
             <div class="space-y-3 text-sm">
               <div class="flex justify-between gap-3 border-b border-slate-800 pb-2"><span class="text-slate-500">Designation</span><span id="modalDesignation" class="font-bold text-slate-200">--</span></div>
-              <div class="flex justify-between gap-3 border-b border-slate-800 pb-2"><span class="text-slate-500">Sponsor</span><span id="modalSponsor" class="font-bold text-slate-200">--</span></div>
+              <div class="flex justify-between gap-3 border-b border-slate-800 pb-2"><span class="text-slate-500">Visa Sponsor Company</span><span id="modalSponsor" class="font-bold text-slate-200">--</span></div>
               <div class="flex justify-between gap-3 border-b border-slate-800 pb-2"><span class="text-slate-500">Mobile</span><span id="modalMobile" class="font-bold text-slate-200">--</span></div>
               <div class="flex justify-between gap-3 border-b border-slate-800 pb-2"><span class="text-slate-500">Accommodation</span><span id="modalAccommodation" class="font-bold text-slate-200">--</span></div>
               <div class="flex justify-between gap-3 border-b border-slate-800 pb-2"><span class="text-slate-500">Urgency</span><span id="modalUrgency" class="font-bold text-slate-200">--</span></div>
+              <div class="flex justify-between gap-3 border-b border-slate-800 pb-2"><span class="text-slate-500">Joining Date</span><span id="modalJoiningDate" class="font-bold text-slate-200">Not set</span></div>
               <div class="flex justify-between gap-3"><span class="text-slate-500">Submission Date</span><span id="modalCreatedAt" class="font-bold text-slate-200">--</span></div>
             </div>
           </div>
@@ -275,37 +326,57 @@
         </div>
 
         <div class="bg-slate-950 border border-slate-800 rounded-2xl p-5">
-          <h4 class="text-xs uppercase tracking-[0.25em] text-cyan-400 font-bold mb-4">Transaction Ledger</h4>
+          <h4 class="text-xs uppercase tracking-[0.25em] text-cyan-400 font-bold mb-4">Application Activity</h4>
           <div id="modalHistory" class="space-y-3 max-h-64 overflow-y-auto pr-2"></div>
         </div>
 
         <div id="hoActiveConflictBanner" class="bg-rose-950/40 border border-rose-500/50 rounded-2xl p-4 text-xs text-rose-300 hidden mb-4">
           <div class="flex items-center gap-2 font-bold mb-1">
             <span>⚠️</span>
-            <span>CRITICAL HO WARNING: Civil ID Active at Another Worksite</span>
+            <span>Civil ID record / application check</span>
           </div>
           <p id="hoActiveConflictMsg">--</p>
+          <div id="hoCivilIdOverrideOptions" class="hidden mt-3 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-amber-100">
+            <p class="font-bold">HO decision required</p>
+            <p class="mt-1 text-[11px]">You may resolve/demobilize the existing profile, or continue with this new ID. Continuing will keep both profiles and requires an audit reason.</p>
+            <label class="mt-3 flex items-start gap-2 font-bold">
+              <input id="hoCivilIdOverrideChecked" type="checkbox" onchange="refreshHoCivilIdOverrideControls()" class="mt-0.5">
+              <span>I reviewed the existing assignment and authorize a second profile for this Civil ID.</span>
+            </label>
+            <label for="hoCivilIdOverrideReason" class="mt-2 block text-[10px] font-bold uppercase">Reason for proceeding *</label>
+            <textarea id="hoCivilIdOverrideReason" rows="2" maxlength="1000" oninput="refreshHoCivilIdOverrideControls()" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" placeholder="Explain why this ID should be issued while the other profile remains."></textarea>
+          </div>
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <a id="hoConflictResolutionLink" href="/site/manage-sites" class="rounded-lg bg-rose-600 px-3 py-2 text-[10px] font-bold uppercase text-white hover:bg-rose-500">Open Site Management</a>
+            <button type="button" onclick="checkHoModalActiveDeployment()" class="rounded-lg border border-rose-400/40 px-3 py-2 text-[10px] font-bold uppercase text-rose-100 hover:bg-rose-500/10">Check again</button>
+          </div>
         </div>
+        <div id="hoPrerequisiteNotice" class="hidden rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-100" role="status"></div>
         <div id="hoApprovalFormWrap" class="bg-slate-950 border border-slate-800 rounded-2xl p-5 hidden">
           <h4 class="text-xs uppercase tracking-[0.25em] text-emerald-400 font-bold mb-4">Final HO Approval</h4>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label class="block text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">Subcon ID</label>
+              <label class="block text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">Subcon ID (optional manual entry)</label>
               <div class="flex gap-2">
                 <input id="hoSubconIdInput" type="text" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-emerald-300 uppercase" placeholder="SAS-<SITECODE>-<YEAR>-<4DIGIT>" />
-                <button type="button" onclick="autoGenerateSubconIdForModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-3.5 py-2 rounded-xl uppercase tracking-wider transition whitespace-nowrap shadow-lg shadow-emerald-900/30 flex items-center gap-1">
+                <button id="hoModalAutoIdButton" type="button" onclick="autoGenerateSubconIdForModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-3.5 py-2 rounded-xl uppercase tracking-wider transition whitespace-nowrap shadow-lg shadow-emerald-900/30 flex items-center gap-1">
                   <span>⚡ Auto</span>
                 </button>
               </div>
-              <p class="text-[10px] text-slate-500 mt-1 font-mono">Format: SAS-&lt;SITECODE&gt;-&lt;YEAR&gt;-&lt;4DIGIT&gt;</p>
+              <p class="text-[10px] text-slate-500 mt-1 font-mono">Leave blank to generate automatically when approving. Format: SAS-&lt;SITECODE&gt;-&lt;YEAR&gt;-&lt;4DIGIT&gt;</p>
             </div>
             <div>
+              <label for="hoJoiningDateInput" class="block text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">Joining date (saved with ID) *</label>
+              <input id="hoJoiningDateInput" type="date" required class="w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-white outline-none focus:ring-2 focus:ring-emerald-500">
+              <p class="mt-1 text-[10px] text-slate-500">The employee becomes Active when Head Office issues the Subcon ID and records the joining date. Site Management is only needed for legacy profiles missing that date.</p>
+            </div>
+            <div class="md:col-span-2">
               <label class="block text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">Approval Note</label>
               <textarea id="hoApprovalCommentInput" rows="3" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Explain why Head Office is approving this worker from the final review stage.">Approved by Head Office Operations</textarea>
             </div>
           </div>
           <div class="mt-4 flex justify-end">
-            <button onclick="submitHoApproval()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider px-5 py-3 rounded-xl transition">Approve at Head Office</button>
+            <button id="hoModalApproveButton" onclick="submitHoApproval()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider px-5 py-3 rounded-xl transition">Approve &amp; Issue Subcon ID</button>
           </div>
         </div>
 
@@ -335,7 +406,7 @@
       </div>
       <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
         <div id="hoWithdrawWorkerName" class="text-sm font-black text-rose-300">--</div>
-        <div class="text-[11px] text-slate-400 mt-0.5">Cancels this packet and records your audit comment.</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">Withdraws this application and saves your comment.</div>
       </div>
       <form onsubmit="event.preventDefault(); executeHoWithdraw();" class="space-y-4">
         <input type="hidden" id="hoWithdrawRequestId" />
@@ -360,7 +431,15 @@
     const canEditHseReview = Boolean(pagePermissions['hse-review'] && pagePermissions['hse-review'].includes('edit'));
     const canDeleteMobilization = Boolean(pagePermissions.mobilization && pagePermissions.mobilization.includes('delete'));
     let hoQueueData = [];
+    let hoSlaThresholdHours = 24;
     let activeHoRequest = null;
+    let hoCivilIdConflictCheckPassed = false;
+    let hoCivilIdConflictFound = false;
+    let hoCivilIdAssignmentConflict = false;
+    let hoCivilIdOverrideAllowed = false;
+    let hoConflictBannerVisible = false;
+    const selectedHoRequestIds = new Set();
+    let visibleHoBatchEligibleIds = [];
     let currentHoView = 'pending';
     let hoSearchQuery = '';
     let hoPendingPage = 1;
@@ -426,6 +505,240 @@
       renderHoQueue();
     }
 
+    function getMissingReviewPrerequisites(request) {
+      const missing = [];
+      if (request.medical_status !== 'Approved') missing.push('Medical');
+      if (request.hse_status !== 'Approved') missing.push('HSE');
+      const isWelder = request.designation_id && /welder/i.test(request.designation_id.title || '');
+      if (isWelder && request.wqt_status !== 'Approved') missing.push('WQT');
+      return missing;
+    }
+
+    function getCurrentApplicationStage(request) {
+      if (request.current_stage === 'Site Reviews') return 'Site reviews';
+      if (request.current_stage === 'Supplier Resubmission') return 'Supplier correction';
+      if (request.current_stage === 'HO Approval') return 'Head Office approval';
+      if (request.current_stage === 'Site Allocation') return 'Legacy employee activation';
+      if (request.current_stage === 'Active') return 'Active';
+      if (request.current_stage === 'Closed') return 'Closed';
+      if (request.status === 'Pending HO Approval') return 'Head Office approval';
+      if (request.status === 'Pending Site Admin') return 'Legacy employee activation';
+      if (['Rejected', 'Cancelled', 'Approved'].includes(request.status)) return 'Completed';
+      if (['Resubmit', 'Resubmit Required'].includes(request.medical_status)
+          || ['Resubmit', 'Resubmit Required'].includes(request.hse_status)
+          || ['Resubmit', 'Resubmit Required'].includes(request.wqt_status)) return 'Supplier correction';
+      if (request.medical_status !== 'Approved') return 'Medical review';
+      if (request.hse_status !== 'Approved') return 'HSE review';
+      const isWelder = request.designation_id && /welder/i.test(request.designation_id.title || '');
+      if (isWelder && request.wqt_status !== 'Approved') return 'WQT review';
+      return 'Review completion';
+    }
+
+    function formatWaitingTime(request) {
+      if (typeof request.stage_wait_hours === 'number' && Number.isFinite(request.stage_wait_hours)) {
+        const hours = Math.max(0, request.stage_wait_hours);
+        const days = Math.floor(hours / 24);
+        const remainingHours = hours % 24;
+        return days ? `${days}d ${remainingHours}h` : `${hours}h`;
+      }
+      const history = Array.isArray(request.submission_history) ? request.submission_history : [];
+      const lastEvent = history.length ? history[history.length - 1] : null;
+      const waitStart = new Date(request.stage_started_at || lastEvent && lastEvent.timestamp || request.createdAt || Date.now()).getTime();
+      if (Number.isNaN(waitStart)) return 'Waiting time unavailable';
+      const hours = Math.max(0, Math.floor((Date.now() - waitStart) / 3600000));
+      const days = Math.floor(hours / 24);
+      const remainingHours = hours % 24;
+      return days ? `${days}d ${remainingHours}h` : `${hours}h`;
+    }
+
+    function isHoBatchEligible(request) {
+      return Boolean(canEditHoQueue
+        && request
+        && request.status === 'Pending HO Approval'
+        && getMissingReviewPrerequisites(request).length === 0
+        && (!Array.isArray(request.civil_id_conflicts) || request.civil_id_conflicts.length === 0));
+    }
+
+    function updateHoBatchSelectionUI() {
+      const toolbar = document.getElementById('hoBatchToolbar');
+      const count = document.getElementById('hoBatchSelectedCount');
+      const submit = document.getElementById('hoBatchIssueButton');
+      const selectAll = document.getElementById('hoSelectAllEligible');
+      if (toolbar) toolbar.classList.toggle('hidden', currentHoView !== 'pending');
+      if (count) count.textContent = `${selectedHoRequestIds.size} selected`;
+      if (submit) submit.disabled = selectedHoRequestIds.size === 0;
+      if (selectAll) {
+        const selectedVisible = visibleHoBatchEligibleIds.filter(id => selectedHoRequestIds.has(id)).length;
+        selectAll.checked = visibleHoBatchEligibleIds.length > 0 && selectedVisible === visibleHoBatchEligibleIds.length;
+        selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visibleHoBatchEligibleIds.length;
+        selectAll.disabled = visibleHoBatchEligibleIds.length === 0;
+      }
+    }
+
+    function toggleHoBatchSelection(requestId, checked) {
+      if (checked && !selectedHoRequestIds.has(requestId) && selectedHoRequestIds.size >= 25) {
+        alert('Select no more than 25 applications in one batch.');
+        renderHoQueue();
+        return;
+      }
+      if (checked) selectedHoRequestIds.add(requestId);
+      else selectedHoRequestIds.delete(requestId);
+      updateHoBatchSelectionUI();
+    }
+
+    function toggleAllVisibleHoBatchSelection(checked) {
+      const availableSlots = Math.max(0, 25 - selectedHoRequestIds.size);
+      const candidates = visibleHoBatchEligibleIds.filter(id => !selectedHoRequestIds.has(id));
+      if (checked && candidates.length > availableSlots) {
+        candidates.slice(0, availableSlots).forEach(id => selectedHoRequestIds.add(id));
+        alert('A batch is limited to 25 applications. The first available applications on this page were selected.');
+      } else {
+        visibleHoBatchEligibleIds.forEach(id => {
+          if (checked) selectedHoRequestIds.add(id);
+          else selectedHoRequestIds.delete(id);
+        });
+      }
+      updateHoBatchSelectionUI();
+      renderHoQueue();
+    }
+
+    function openHoBatchIssueModal() {
+      const selectedRequests = [...selectedHoRequestIds]
+        .map(id => hoQueueData.find(request => String(request._id) === id))
+        .filter(isHoBatchEligible);
+      if (!selectedRequests.length) {
+        alert('Select at least one eligible application first.');
+        return;
+      }
+      if (selectedRequests.length > 25) {
+        alert('Select no more than 25 applications in one batch.');
+        return;
+      }
+
+      const escapeHtml = window.SASUserMessages.escapeHtml;
+      const rows = document.getElementById('hoBatchIssueRows');
+      rows.innerHTML = selectedRequests.map(request => {
+        const workerName = escapeHtml(request.employee_name || 'Unknown worker');
+        const civilId = escapeHtml(request.civil_id || 'N/A');
+        const site = escapeHtml(request.target_site_id && request.target_site_id.site_name || 'N/A');
+        const joiningDate = request.joining_date ? new Date(request.joining_date) : null;
+        const dateValue = joiningDate && !Number.isNaN(joiningDate.getTime())
+          ? joiningDate.toISOString().slice(0, 10)
+          : '';
+        return `
+          <div class="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-950 p-4 md:grid-cols-[1fr_190px] md:items-center">
+            <div>
+              <div class="font-bold text-white">${workerName}</div>
+              <div class="mt-1 text-[10px] font-mono text-slate-400">Civil ID: ${civilId} · Site: ${site}</div>
+            </div>
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Joining date *
+              <input type="date" required data-ho-batch-date data-request-id="${request._id}" value="${dateValue}" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">
+            </label>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('hoBatchApprovalComment').value = '';
+      document.getElementById('hoBatchIssueResults').classList.add('hidden');
+      document.getElementById('hoBatchIssueResults').replaceChildren();
+      const issueButton = document.getElementById('submitHoBatchIssueButton');
+      issueButton.disabled = false;
+      issueButton.textContent = 'Create IDs & Issue';
+      document.getElementById('hoBatchIssueModal').classList.remove('hidden');
+    }
+
+    function closeHoBatchIssueModal() {
+      if (isHoBatchIssuing) return;
+      document.getElementById('hoBatchIssueModal').classList.add('hidden');
+    }
+
+    function renderHoBatchIssueResults(results) {
+      const container = document.getElementById('hoBatchIssueResults');
+      container.replaceChildren();
+      results.forEach(result => {
+        const row = document.createElement('p');
+        row.className = result.success ? 'text-xs text-emerald-300' : 'text-xs text-rose-300';
+        row.textContent = result.success
+          ? `${result.workerName}: issued ${result.subconId}.`
+          : `${result.workerName}: not issued — ${result.message}`;
+        container.appendChild(row);
+      });
+      container.classList.remove('hidden');
+    }
+
+    let isHoBatchIssuing = false;
+
+    async function submitHoBatchIssue() {
+      const selectedRequests = [...selectedHoRequestIds]
+        .map(id => hoQueueData.find(request => String(request._id) === id))
+        .filter(isHoBatchEligible);
+      const dateInputs = [...document.querySelectorAll('[data-ho-batch-date]')];
+      const joiningDates = new Map(dateInputs.map(input => [input.dataset.requestId, input.value]));
+      if (!selectedRequests.length) {
+        alert('No eligible applications are selected.');
+        return;
+      }
+      const missingDate = selectedRequests.find(request => !joiningDates.get(String(request._id)));
+      if (missingDate) {
+        const input = dateInputs.find(item => item.dataset.requestId === String(missingDate._id));
+        alert(`Enter a joining date for ${missingDate.employee_name || 'each selected worker'}.`);
+        if (input) input.focus();
+        return;
+      }
+      if (!window.confirm(`Generate and issue Subcon IDs for ${selectedRequests.length} selected application(s)?`)) return;
+
+      const submitButton = document.getElementById('submitHoBatchIssueButton');
+      const sharedComment = document.getElementById('hoBatchApprovalComment').value.trim()
+        || 'Approved by Head Office Operations';
+      const results = [];
+      isHoBatchIssuing = true;
+      submitButton.disabled = true;
+      try {
+        for (let index = 0; index < selectedRequests.length; index += 1) {
+          const request = selectedRequests[index];
+          submitButton.textContent = `Issuing ${index + 1}/${selectedRequests.length}...`;
+          const workerName = request.employee_name || 'Unknown worker';
+          try {
+            const generatedResponse = await fetch(`/admin-review/generate-subcon-id/${request._id}`, {
+              headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const generatedData = await generatedResponse.json();
+            if (!generatedResponse.ok) throw new Error(generatedData.message || 'Subcon ID generation failed.');
+
+            const approvalResponse = await fetch('/admin-review/ho-clearance', {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify({
+                requestId: request._id,
+                action: 'Approved',
+                subcon_id: generatedData.subcon_id,
+                joining_date: joiningDates.get(String(request._id)),
+                comment: sharedComment
+              })
+            });
+            const approvalData = await approvalResponse.json();
+            if (!approvalResponse.ok) throw new Error(approvalData.message || 'HO approval failed.');
+            results.push({ workerName, success: true, subconId: generatedData.subcon_id });
+          } catch (error) {
+            results.push({ workerName, success: false, message: error.message || 'Approval failed.' });
+          }
+        }
+
+        renderHoBatchIssueResults(results);
+        selectedHoRequestIds.clear();
+        updateHoBatchSelectionUI();
+        await loadHoQueue();
+      } finally {
+        isHoBatchIssuing = false;
+        submitButton.disabled = true;
+        submitButton.textContent = 'Batch finished';
+      }
+    }
+
     function renderHoQueue() {
       const pendingTable = document.getElementById('hoPendingTableBody');
       const completedTable = document.getElementById('hoCompletedTableBody');
@@ -447,6 +760,10 @@
 
       const pending = filtered.filter(item => !['Approved', 'Rejected', 'Cancelled'].includes(item.status));
       const completed = filtered.filter(item => ['Approved', 'Rejected', 'Cancelled'].includes(item.status));
+      selectedHoRequestIds.forEach(id => {
+        const selectedRequest = hoQueueData.find(item => String(item._id) === id);
+        if (!isHoBatchEligible(selectedRequest)) selectedHoRequestIds.delete(id);
+      });
 
       pendingBadge.textContent = `In Progress: ${pending.length}`;
       completedBadge.textContent = `Completed: ${completed.length}`;
@@ -457,6 +774,7 @@
       hoCompletedPage = Math.min(Math.max(1, hoCompletedPage), completedPages);
       const pendingRows = pending.slice((hoPendingPage - 1) * hoPageSize, hoPendingPage * hoPageSize);
       const completedRows = completed.slice((hoCompletedPage - 1) * hoPageSize, hoCompletedPage * hoPageSize);
+      visibleHoBatchEligibleIds = pendingRows.filter(isHoBatchEligible).map(request => String(request._id));
       const visibleRows = currentHoView === 'completed' ? completed : pending;
       const visiblePage = currentHoView === 'completed' ? hoCompletedPage : hoPendingPage;
       const visiblePages = currentHoView === 'completed' ? completedPages : pendingPages;
@@ -470,7 +788,8 @@
       if (nextButton) nextButton.disabled = visiblePage >= visiblePages;
 
       if (!pending.length) {
-        pendingTable.innerHTML = '<tr><td colspan="5" class="px-3 py-8 text-center text-slate-500 text-xs uppercase tracking-wider">No in-progress applications are currently waiting for Head Office oversight.</td></tr>';
+        visibleHoBatchEligibleIds = [];
+        pendingTable.innerHTML = '<tr><td colspan="6" class="px-3 py-8 text-center text-slate-500 text-xs uppercase tracking-wider">No in-progress applications are currently waiting for Head Office oversight.</td></tr>';
       } else {
         pendingTable.innerHTML = pendingRows.map(request => {
           const workerName = request.employee_name || 'Unknown worker';
@@ -478,11 +797,25 @@
           const siteName = request.target_site_id && request.target_site_id.site_name ? request.target_site_id.site_name : 'N/A';
           const supplierName = request.sub_company_id && request.sub_company_id.supplier_name ? request.sub_company_id.supplier_name : 'N/A';
           const reviewSummary = `${request.medical_status || 'Pending'} / ${request.hse_status || 'Pending'} / ${request.wqt_status || 'Not Required'}`;
+          const currentStage = getCurrentApplicationStage(request);
+          const waitingTime = formatWaitingTime(request);
+          const missingPrerequisites = getMissingReviewPrerequisites(request);
+          const civilIdConflictCount = Array.isArray(request.civil_id_conflicts) ? request.civil_id_conflicts.length : 0;
+          const batchEligible = isHoBatchEligible(request);
+          const selectedForBatch = selectedHoRequestIds.has(String(request._id));
+          const canApproveRequest = canEditHoQueue && request.status === 'Pending HO Approval'
+            && missingPrerequisites.length === 0 && civilIdConflictCount === 0;
           return `
             <tr class="border-b border-slate-800/60 align-top">
               <td class="px-3 py-4">
-                <div class="font-bold text-white">${workerName}</div>
-                <div class="text-[10px] text-slate-500 font-mono">${civilId}</div>
+                <div class="flex items-start gap-2">
+                  ${canEditHoQueue ? `<input type="checkbox" aria-label="Select ${workerName} for batch ID issuance" title="${batchEligible ? 'Select for batch ID and joining date' : 'Only applications ready for HO approval without unresolved Civil ID conflicts can be selected'}" onchange="toggleHoBatchSelection('${request._id}', this.checked)" ${batchEligible ? '' : 'disabled'} ${selectedForBatch ? 'checked' : ''} class="mt-1 rounded border-slate-600 bg-slate-900 disabled:cursor-not-allowed disabled:opacity-40">` : ''}
+                  <div>
+                    <div class="font-bold text-white">${workerName}</div>
+                    <div class="text-[10px] text-slate-500 font-mono">${civilId}</div>
+                    ${civilIdConflictCount ? `<div class="mt-1 inline-flex rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[9px] font-black uppercase text-rose-300">Civil ID conflict (${civilIdConflictCount})</div>` : ''}
+                  </div>
+                </div>
               </td>
               <td class="px-3 py-4">
                 <div class="text-xs text-slate-300">${siteName}</div>
@@ -493,11 +826,17 @@
                 <div class="text-[10px] text-slate-400 uppercase tracking-wider">Medical / HSE / WQT</div>
                 <div class="text-xs text-slate-200 mt-1">${reviewSummary}</div>
               </td>
+              <td class="px-3 py-4">
+                <div class="text-xs font-bold text-violet-200">${currentStage}</div>
+                <div class="mt-1 text-[10px] text-slate-400">Waiting ${waitingTime}</div>
+                ${request.sla_overdue ? `<div class="mt-1 inline-flex rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[9px] font-black uppercase text-rose-300">Overdue · SLA ${hoSlaThresholdHours}h</div>` : ''}
+                ${missingPrerequisites.length ? `<div class="mt-1 text-[10px] text-amber-300">Incomplete: ${missingPrerequisites.join(', ')}</div>` : ''}
+              </td>
               <td class="px-3 py-4 text-right">
                 <div class="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
                   <button onclick="openHoModal('${request._id}')" class="bg-blue-600/15 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-lg transition">View</button>
-                  <button onclick="approveHoRequest('${request._id}')" class="bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/30 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-lg transition shadow-sm">Approve</button>
-                  <button onclick="openHoWithdrawModal('${request._id}')" class="bg-rose-600/15 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-lg transition">Withdraw</button>
+                  ${canApproveRequest ? `<button onclick="approveHoRequest('${request._id}')" class="bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/30 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-lg transition shadow-sm">Approve</button>` : ''}
+                  ${canDeleteMobilization ? `<button onclick="openHoWithdrawModal('${request._id}')" class="bg-rose-600/15 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-lg transition">Withdraw</button>` : ''}
                 </div>
               </td>
             </tr>
@@ -547,6 +886,7 @@
           `;
         }).join('');
       }
+      updateHoBatchSelectionUI();
     }
 
     async function loadHoQueue() {
@@ -560,12 +900,26 @@
 
         if (!res.ok) throw new Error(data.message || 'Unable to load HO queue');
         hoQueueData = data.requests || [];
+        hoSlaThresholdHours = Number(data.slaThresholdHours) || 24;
         renderHoQueue();
       } catch (error) {
+        console.error('Head Office queue request failed:', error);
+        const detail = error instanceof Error ? error.message.slice(0, 200) : 'Unexpected error';
         const pendingTable = document.getElementById('hoPendingTableBody');
         const completedTable = document.getElementById('hoCompletedTableBody');
-        if (pendingTable) pendingTable.innerHTML = '<tr><td colspan="5" class="px-3 py-8 text-center text-rose-300 text-xs uppercase tracking-wider">Failed to load head office queue.</td></tr>';
-        if (completedTable) completedTable.innerHTML = '<tr><td colspan="5" class="px-3 py-8 text-center text-rose-300 text-xs uppercase tracking-wider">Failed to load head office queue.</td></tr>';
+        const showLoadError = (table) => {
+          if (!table) return;
+          const row = document.createElement('tr');
+          const cell = document.createElement('td');
+          cell.colSpan = 5;
+          cell.className = 'px-3 py-8 text-center text-rose-400 text-xs tracking-wider';
+          cell.setAttribute('role', 'alert');
+          cell.textContent = `Unable to load Head Office queue: ${detail}`;
+          row.appendChild(cell);
+          table.replaceChildren(row);
+        };
+        showLoadError(pendingTable);
+        showLoadError(completedTable);
       }
     }
 
@@ -581,14 +935,14 @@
         'Approval Confirmation Email',
         `Date: ${new Date(approvedDate).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
         '----------------------------------------',
-        `| Supplier Email | ${supplierName} |`,
+        `| Contract Company | ${supplierName} |`,
         `| Employee Name | ${request.employee_name || 'N/A'} |`,
         `| Civil ID | ${request.civil_id || 'N/A'} |`,
         `| Nationality | ${request.nationality || 'N/A'} |`,
         `| Designation | ${designation} |`,
         `| Site | ${siteName} |`,
         `| Subcon ID | ${subconId} |`,
-        `| Supplier | ${supplierName} |`,
+        `| Contract Company | ${supplierName} |`,
         `| Status | ${finalStatus} |`,
         `| Approval Date | ${new Date(approvedDate).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} |`,
         '----------------------------------------'
@@ -609,7 +963,7 @@
             </div>
             <div class="flex flex-wrap gap-3 text-xs uppercase tracking-wider">
               <span class="status-badge inline-flex px-2 py-1 rounded-full ${statusBadgeClass(request.status || 'Pending')}">Status: ${request.status || 'Pending'}</span>
-              <span class="inline-flex px-2 py-1 rounded-full bg-sky-500/12 text-sky-300 border border-sky-500/25">Supplier: ${request.sub_company_id && request.sub_company_id.supplier_name ? request.sub_company_id.supplier_name : 'N/A'}</span>
+              <span class="inline-flex px-2 py-1 rounded-full bg-sky-500/12 text-sky-300 border border-sky-500/25">Contract company: ${request.sub_company_id && request.sub_company_id.supplier_name ? request.sub_company_id.supplier_name : 'N/A'}</span>
               <span class="inline-flex px-2 py-1 rounded-full bg-violet-500/12 text-violet-300 border border-violet-500/25">Subcon: ${request.subcon_id || 'Not assigned yet'}</span>
             </div>
           </div>
@@ -633,7 +987,9 @@
         if (element) element.textContent = value;
       };
 
-      setModalText('hoModalTitle', `${request.employee_name || 'Worker'} Approval Ledger`);
+      setModalText('hoModalTitle', `${request.employee_name || 'Worker'} Approval Details`);
+      const fullDetailsLink = document.getElementById('hoFullDetailsLink');
+      if (fullDetailsLink) fullDetailsLink.href = `/mobilization/request-details/${request._id}`;
       setModalText('modalWorkerName', request.employee_name || 'Unknown');
       setModalText('modalCivilId', `CIVIL ID: ${request.civil_id || 'N/A'}`);
       setModalText('modalNationality', `${request.nationality || '--'} / ${request.dob ? new Date(request.dob).toLocaleDateString('en-GB') : '--'}`);
@@ -650,13 +1006,22 @@
       setModalText('modalMobile', request.mobile_number || 'N/A');
       setModalText('modalAccommodation', request.accommodation_type || 'N/A');
       setModalText('modalUrgency', request.urgency || 'Normal');
+      setModalText('modalJoiningDate', request.joining_date ? new Date(request.joining_date).toLocaleDateString('en-GB') : 'Not set');
       setModalText('modalCreatedAt', formatDate(request.createdAt));
       setModalText('modalMedicalStatus', request.medical_status || 'Pending');
       setModalText('modalHseStatus', request.hse_status || 'Pending');
       setModalText('modalWqtStatus', request.wqt_status || 'Not Required');
       setModalText('modalHoStatus', request.status || 'Pending');
-      setModalText('modalMedicalComment', request.medical_comment || 'No medical note recorded');
-      setModalText('modalHseComment', request.hse_comment || 'No HSE note recorded');
+      setModalText('modalStageWait', `Current stage: ${getCurrentApplicationStage(request)} · Waiting ${formatWaitingTime(request)}`);
+      setModalText('modalMedicalComment', window.SASUserMessages.formatReviewerComment(request.medical_comment) || 'No medical comment recorded.');
+      setModalText('modalHseComment', window.SASUserMessages.formatReviewerComment(request.hse_comment) || 'No safety comment recorded.');
+      const joiningDateInput = document.getElementById('hoJoiningDateInput');
+      if (joiningDateInput) {
+        const joiningDate = request.joining_date ? new Date(request.joining_date) : null;
+        joiningDateInput.value = joiningDate && !Number.isNaN(joiningDate.getTime())
+          ? joiningDate.toISOString().slice(0, 10)
+          : '';
+      }
 
       const medicalFileLink = document.getElementById('modalMedicalFile');
       const hseFileLink = document.getElementById('modalHseFile');
@@ -678,35 +1043,52 @@
       }
 
       const historyWrap = document.getElementById('modalHistory');
-      historyWrap.innerHTML = (request.submission_history || []).length
-        ? (request.submission_history || []).slice().reverse().map(entry => `
+      const historyEntries = (request.submission_history || []).slice().reverse();
+      historyWrap.innerHTML = historyEntries.length
+        ? historyEntries.map(entry => {
+          const action = window.SASUserMessages.formatHistoryAction(entry.action);
+          const notes = window.SASUserMessages.formatHistoryNote(entry.notes);
+          return `
             <div class="border border-slate-800 rounded-xl p-3 bg-slate-900">
               <div class="flex items-center justify-between gap-3 mb-2">
-                <span class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">${entry.action || 'Update'}</span>
+                <span class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">${window.SASUserMessages.escapeHtml(action)}</span>
                 <span class="text-[10px] text-slate-500">${formatDate(entry.timestamp)}</span>
               </div>
-              <p class="text-xs text-slate-300">${entry.notes || 'No notes recorded.'}</p>
+              <p class="text-xs text-slate-300">${window.SASUserMessages.escapeHtml(notes)}</p>
             </div>
-          `).join('')
-        : '<div class="text-xs text-slate-500">No transaction history recorded yet.</div>';
+          `;
+        }).join('')
+        : '<div class="text-xs text-slate-500">No activity has been recorded yet.</div>';
 
       const formWrap = document.getElementById('hoApprovalFormWrap');
-      const conflictBanner = document.getElementById('hoActiveConflictBanner');
-      const conflictMsg = document.getElementById('hoActiveConflictMsg');
-      if (conflictBanner) conflictBanner.classList.add('hidden');
-
-      fetch(`/admin-review/check-active-deployment/${request._id}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      }).then(r => r.json()).then(data => {
-        if (data && data.hasActiveConflict && data.warningMessage) {
-          if (conflictMsg) conflictMsg.innerText = data.warningMessage;
-          if (conflictBanner) conflictBanner.classList.remove('hidden');
-        }
-      }).catch(() => {});
+      const resolutionLink = document.getElementById('hoConflictResolutionLink');
+      if (resolutionLink) {
+        resolutionLink.href = '/site/manage-sites';
+        resolutionLink.textContent = 'Open Site Management';
+      }
+      const overrideConsent = document.getElementById('hoCivilIdOverrideChecked');
+      const overrideReason = document.getElementById('hoCivilIdOverrideReason');
+      if (overrideConsent) overrideConsent.checked = false;
+      if (overrideReason) overrideReason.value = '';
+      setHoModalConflictState(true, "Checking for another active or pending worker assignment...");
+      checkHoModalActiveDeployment();
 
       const isTerminal = ['Approved', 'Rejected', 'Cancelled'].includes(request.status);
       const isApproved = request.status === 'Approved';
-      const canApprove = canEditHoQueue && !isTerminal && ['Pending HO Approval', 'Under Review', 'Pending Site Admin'].includes(request.status);
+      const missingPrerequisites = getMissingReviewPrerequisites(request);
+      const canApprove = canEditHoQueue && !isTerminal
+        && request.status === 'Pending HO Approval'
+        && missingPrerequisites.length === 0;
+      const prerequisiteNotice = document.getElementById('hoPrerequisiteNotice');
+      if (prerequisiteNotice) {
+        const noticeText = missingPrerequisites.length
+          ? `Final approval and Subcon ID issuance are blocked. Complete these required reviews first: ${missingPrerequisites.join(', ')}.`
+          : request.status !== 'Pending HO Approval' && !isTerminal
+            ? `Final approval is not available at this stage (${getCurrentApplicationStage(request)}).`
+            : '';
+        prerequisiteNotice.textContent = noticeText;
+        prerequisiteNotice.classList.toggle('hidden', !noticeText || !canEditHoQueue);
+      }
 
       if (formWrap) formWrap.classList.toggle('hidden', !canApprove);
 
@@ -751,6 +1133,86 @@
       document.getElementById('hoApprovalModal').classList.remove('hidden');
     }
 
+    function refreshHoCivilIdOverrideControls() {
+      const overrideOptions = document.getElementById('hoCivilIdOverrideOptions');
+      const consent = document.getElementById('hoCivilIdOverrideChecked');
+      const reason = document.getElementById('hoCivilIdOverrideReason');
+      const canOverride = hoCivilIdAssignmentConflict && hoCivilIdOverrideAllowed && canEditHoQueue;
+      const overrideConfirmed = canOverride && consent && consent.checked && reason && reason.value.trim().length >= 10;
+      const autoButton = document.getElementById('hoModalAutoIdButton');
+      const approveButton = document.getElementById('hoModalApproveButton');
+      if (overrideOptions) overrideOptions.classList.toggle('hidden', !canOverride);
+      if (autoButton) {
+        autoButton.disabled = !hoCivilIdConflictCheckPassed;
+        autoButton.classList.toggle('opacity-50', autoButton.disabled);
+        autoButton.classList.toggle('cursor-not-allowed', autoButton.disabled);
+        autoButton.setAttribute('aria-disabled', String(autoButton.disabled));
+      }
+      if (approveButton) {
+        approveButton.disabled = !hoCivilIdConflictCheckPassed || (hoCivilIdConflictFound && !overrideConfirmed);
+        approveButton.classList.toggle('opacity-50', approveButton.disabled);
+        approveButton.classList.toggle('cursor-not-allowed', approveButton.disabled);
+        approveButton.setAttribute('aria-disabled', String(approveButton.disabled));
+      }
+      const banner = document.getElementById('hoActiveConflictBanner');
+      if (banner) banner.classList.toggle('hidden', !hoConflictBannerVisible);
+    }
+
+    function setHoModalConflictState(showBanner, message, options) {
+      const state = options || {};
+      hoCivilIdConflictCheckPassed = state.checkComplete === undefined ? !showBanner : Boolean(state.checkComplete);
+      hoCivilIdConflictFound = Boolean(state.conflictFound);
+      hoCivilIdAssignmentConflict = Boolean(state.assignmentConflict);
+      hoCivilIdOverrideAllowed = Boolean(state.allowOverride);
+      hoConflictBannerVisible = Boolean(showBanner);
+      const banner = document.getElementById('hoActiveConflictBanner');
+      const messageElement = document.getElementById('hoActiveConflictMsg');
+      if (messageElement && message) messageElement.textContent = message;
+      if (banner) banner.classList.toggle('hidden', !showBanner);
+      refreshHoCivilIdOverrideControls();
+    }
+
+    async function checkHoModalActiveDeployment() {
+      if (!activeHoRequest) return;
+      const requestId = String(activeHoRequest._id);
+      setHoModalConflictState(true, "Checking for another active or pending worker assignment...");
+      try {
+        const response = await fetch(`/admin-review/check-active-deployment/${requestId}`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (!activeHoRequest || String(activeHoRequest._id) !== requestId) return;
+        if (!response.ok) throw new Error(data.message || "We couldn't check this Civil ID.");
+        if (data.hasActiveConflict) {
+          const resolutionLink = document.getElementById('hoConflictResolutionLink');
+          const hasWorkerAssignment = (data.conflictDeployments || []).length > 0;
+          const hasOpenApplication = (data.duplicateApplications || []).length > 0;
+          if (resolutionLink && !hasWorkerAssignment && (data.duplicateApplications || []).length) {
+            resolutionLink.href = '/user/dashboard-view';
+            resolutionLink.textContent = 'Open Head Office Dashboard';
+          } else if (resolutionLink) {
+            resolutionLink.href = '/site/manage-sites';
+            resolutionLink.textContent = 'Open Site Management';
+          }
+          const warning = data.warningMessage || "Review the existing Civil ID record before issuing a Subcon ID.";
+          setHoModalConflictState(true, hasOpenApplication
+            ? `${warning} Another open application also exists and must be resolved; the override option cannot bypass that application.`
+            : warning, {
+            checkComplete: true,
+            conflictFound: true,
+            assignmentConflict: hasWorkerAssignment,
+            allowOverride: hasWorkerAssignment && !hasOpenApplication && canEditHoQueue
+          });
+        } else {
+          setHoModalConflictState(false);
+        }
+      } catch (error) {
+        if (!activeHoRequest || String(activeHoRequest._id) !== requestId) return;
+        console.warn("Could not verify an existing worker assignment:", error.message);
+        setHoModalConflictState(true, "We couldn't verify this Civil ID. Approval and ID generation are blocked until you check again.");
+      }
+    }
+
     function closeHoModal() {
       const summaryBlock = document.getElementById('finalApprovalSummaryBlock');
       if (summaryBlock) summaryBlock.classList.add('hidden');
@@ -786,7 +1248,7 @@
             </div>
             <div class="flex flex-wrap gap-3 text-xs uppercase tracking-wider">
               <span class="status-badge inline-flex px-2 py-1 rounded-full ${statusBadgeClass(data?.request?.status || 'Approved')}">Status: ${data?.request?.status || 'Approved'}</span>
-              <span class="inline-flex px-2 py-1 rounded-full bg-sky-500/12 text-sky-300 border border-sky-500/25">Supplier: ${data?.supplierEmail || 'N/A'}</span>
+              <span class="inline-flex px-2 py-1 rounded-full bg-sky-500/12 text-sky-300 border border-sky-500/25">Contract company contact: ${data?.supplierEmail || 'N/A'}</span>
               <span class="inline-flex px-2 py-1 rounded-full bg-violet-500/12 text-violet-300 border border-violet-500/25">Approved at: ${data?.approvedAt ? new Date(data.approvedAt).toLocaleString('en-GB') : 'N/A'}</span>
             </div>
           </div>
@@ -891,10 +1353,25 @@
 
     async function submitHoApproval() {
       if (!activeHoRequest) return;
-      const subconId = document.getElementById('hoSubconIdInput').value.trim();
+      if (!hoCivilIdConflictCheckPassed) {
+        alert("Check the existing Civil ID record and try again before issuing the Subcon ID.");
+        return;
+      }
+      let subconId = document.getElementById('hoSubconIdInput').value.trim();
+      const subconIdInput = document.getElementById('hoSubconIdInput');
+      const approveButton = document.getElementById('hoModalApproveButton');
+      const joiningDate = document.getElementById('hoJoiningDateInput').value;
+      const overrideConsent = document.getElementById('hoCivilIdOverrideChecked');
+      const overrideReason = document.getElementById('hoCivilIdOverrideReason').value.trim();
       const comment = document.getElementById('hoApprovalCommentInput').value.trim() || 'Approved by Head Office Operations';
-      if (!subconId) {
-        alert('Please enter a Subcon ID before approving.');
+      if (!joiningDate) {
+        alert("Set the employee's joining date before approving and issuing the Subcon ID.");
+        document.getElementById('hoJoiningDateInput').focus();
+        return;
+      }
+      if (hoCivilIdConflictFound
+          && (!hoCivilIdOverrideAllowed || !overrideConsent.checked || overrideReason.length < 10)) {
+        alert("Resolve the conflicting application or confirm the Civil ID override and provide a clear reason (at least 10 characters).");
         return;
       }
       if (activeHoRequest && ['Approved', 'Rejected', 'Cancelled'].includes(activeHoRequest.status)) {
@@ -907,6 +1384,19 @@
       }
 
       try {
+        if (!subconId) {
+          approveButton.disabled = true;
+          approveButton.textContent = 'Generating ID...';
+          const generatedResponse = await fetch(`/admin-review/generate-subcon-id/${activeHoRequest._id}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          const generatedData = await generatedResponse.json();
+          if (!generatedResponse.ok) throw new Error(generatedData.message || 'Subcon ID generation failed.');
+          subconId = generatedData.subcon_id;
+          subconIdInput.value = subconId;
+        }
+        approveButton.disabled = true;
+        approveButton.textContent = 'Issuing Subcon ID...';
         const res = await fetch('/admin-review/ho-clearance', {
           method: 'PUT',
           headers: {
@@ -917,6 +1407,8 @@
             requestId: activeHoRequest._id,
             action: 'Approved',
             subcon_id: subconId,
+            joining_date: joiningDate,
+            civil_id_override_reason: overrideReason,
             comment
           })
         });
@@ -933,11 +1425,21 @@
         }
       } catch (error) {
         alert(error.message || 'Approval failed');
+      } finally {
+        if (approveButton) {
+          approveButton.disabled = false;
+          approveButton.textContent = 'Approve & Issue Subcon ID';
+          refreshHoCivilIdOverrideControls();
+        }
       }
     }
 
     async function autoGenerateSubconIdForModal() {
       if (!activeHoRequest) return;
+      if (!hoCivilIdConflictCheckPassed) {
+        alert("Resolve the existing worker assignment and check again before generating a new Subcon ID.");
+        return;
+      }
       try {
         const res = await fetch(`/admin-review/generate-subcon-id/${activeHoRequest._id}`, {
           headers: { 'Authorization': `Bearer ${token}` }

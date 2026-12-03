@@ -142,7 +142,7 @@ const updateRolePermissions = async (req, res) => {
                     permissions
                 }
             },
-            { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+            { returnDocument: "after", upsert: true, runValidators: true, setDefaultsOnInsert: true }
         );
         res.json({ message: "Role permissions saved.", role: updated.name });
     } catch (error) {

@@ -16,7 +16,7 @@ const Siteroute = express.Router();
 Siteroute.get("/manage-sites", authMiddleware, authorizeAnyPagePermission(
     ["site-management", "site-roster"],
     "view",
-    ["DEVELOPER", "SITE_MANAGER"]
+    ["DEVELOPER", "SITE_MANAGER", "HO", "ERP_TEAM"]
 ), (req, res) => res.render("manage_sites", {
     role: req.user.role,
     user: req.user,
@@ -33,7 +33,7 @@ Siteroute.post("/workers/dehire/:id", authMiddleware, authorizeRoles('SITE_MANAG
 Siteroute.post("/create", authMiddleware, authorizeRoles('DEVELOPER'), createSite);
 Siteroute.get("/all", authMiddleware, authorizeAnyPagePermission(
     ["site-management", "site-roster", "user-management", "mobilization"],
-    "view",
+    ["view", "create"],
     ["DEVELOPER", "SITE_MANAGER", "SUPPLIER"]
 ), getAllSites);
 Siteroute.get("/:id", authMiddleware, authorizeAnyPagePermission(
