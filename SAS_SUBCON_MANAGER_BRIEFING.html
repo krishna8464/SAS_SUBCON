@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAS_SUBCON | Manager Meeting Briefing</title>
+<style>
+  :root {
+    --navy: #102a43;
+    --blue: #176b87;
+    --teal: #087e8b;
+    --ink: #243746;
+    --muted: #526777;
+    --line: #d7e1e8;
+    --pale: #eef5f8;
+    --pale-blue: #e8f3f8;
+    --pale-green: #e9f5ef;
+    --pale-amber: #fff5df;
+    --white: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  @page {
+    size: Letter;
+    margin: 0.62in 0.64in 0.68in;
+    @bottom-left {
+      content: "SAS_SUBCON | Manager briefing";
+      color: #647888;
+      font: 8pt Arial, sans-serif;
+    }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      color: #647888;
+      font: 8pt Arial, sans-serif;
+    }
+  }
+  body {
+    margin: 0;
+    color: var(--ink);
+    font: 10pt/1.48 Arial, Helvetica, sans-serif;
+    background: var(--white);
+  }
+  h1, h2, h3, h4 { color: var(--navy); line-height: 1.2; }
+  h1 { font-size: 30pt; margin: 0 0 12pt; letter-spacing: -0.5pt; }
+  h2 {
+    font-size: 19pt;
+    border-bottom: 2px solid var(--teal);
+    padding-bottom: 6pt;
+    margin: 0 0 15pt;
+  }
+  h3 { font-size: 13pt; margin: 17pt 0 6pt; }
+  h4 { font-size: 10.5pt; margin: 10pt 0 4pt; }
+  p { margin: 0 0 8pt; }
+  ul, ol { margin: 4pt 0 10pt 18pt; padding: 0; }
+  li { margin: 0 0 4pt; }
+  strong { color: var(--navy); }
+  code {
+    font: 8.6pt Consolas, "Courier New", monospace;
+    color: #0a566d;
+    background: #f0f5f7;
+    padding: 1px 3px;
+    border-radius: 2px;
+  }
+  .cover {
+    min-height: 8.95in;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 0.65in 0.2in 0.45in;
+    page-break-after: always;
+  }
+  .brand { color: var(--teal); font-weight: bold; letter-spacing: 2pt; font-size: 10pt; }
+  .cover-band {
+    width: 76pt;
+    height: 5pt;
+    margin: 20pt 0;
+    background: var(--teal);
+  }
+  .subtitle { color: var(--muted); font-size: 15pt; max-width: 470pt; line-height: 1.45; }
+  .cover-card {
+    border-left: 4px solid var(--teal);
+    padding: 13pt 16pt;
+    background: var(--pale);
+    max-width: 490pt;
+    font-size: 11pt;
+  }
+  .cover-meta { color: var(--muted); font-size: 9pt; }
+  .section { page-break-before: always; }
+  .section.first { page-break-before: auto; }
+  .eyebrow {
+    text-transform: uppercase;
+    color: var(--teal);
+    font-weight: bold;
+    letter-spacing: 1.2pt;
+    font-size: 8pt;
+    margin-bottom: 5pt;
+  }
+  .lead { font-size: 12pt; color: var(--navy); }
+  .callout {
+    border-left: 4px solid var(--blue);
+    background: var(--pale-blue);
+    padding: 10pt 12pt;
+    margin: 10pt 0 13pt;
+    page-break-inside: avoid;
+  }
+  .callout.green { border-color: #31845b; background: var(--pale-green); }
+  .callout.amber { border-color: #c28a18; background: var(--pale-amber); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 10pt 11pt;
+    page-break-inside: avoid;
+  }
+  .card h3 { margin-top: 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 7pt 0 12pt;
+    font-size: 8.6pt;
+    line-height: 1.38;
+    page-break-inside: auto;
+  }
+  thead { display: table-header-group; }
+  th {
+    text-align: left;
+    color: var(--white);
+    background: var(--navy);
+    padding: 6pt 7pt;
+    vertical-align: top;
+  }
+  td {
+    border-bottom: 1px solid var(--line);
+    padding: 5pt 7pt;
+    vertical-align: top;
+  }
+  tr { page-break-inside: avoid; }
+  tbody tr:nth-child(even) { background: #f5f8fa; }
+  .flow {
+    display: flex;
+    align-items: stretch;
+    gap: 5pt;
+    margin: 13pt 0;
+    page-break-inside: avoid;
+  }
+  .flow-step {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid #b9d1dc;
+    border-top: 4px solid var(--teal);
+    border-radius: 4px;
+    background: #f7fbfc;
+    text-align: center;
+    padding: 8pt 5pt;
+    font-size: 8.2pt;
+  }
+  .flow-step b { display: block; color: var(--navy); margin-bottom: 3pt; font-size: 8.8pt; }
+  .arrow { align-self: center; color: var(--teal); font-weight: bold; font-size: 13pt; }
+  .diagram {
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 12pt;
+    background: #fbfdfe;
+    font: 8.7pt/1.55 Consolas, "Courier New", monospace;
+    white-space: pre-wrap;
+    page-break-inside: avoid;
+  }
+  .small { color: var(--muted); font-size: 8.5pt; }
+  .question { color: var(--blue); font-weight: bold; margin-top: 11pt; }
+  .source-list { columns: 2; column-gap: 24pt; }
+  .source-list li { break-inside: avoid; }
+  .tag {
+    display: inline-block;
+    padding: 2pt 6pt;
+    margin: 0 2pt 2pt 0;
+    border-radius: 10px;
+    background: var(--pale-blue);
+    color: var(--navy);
+    font-size: 8pt;
+  }
+  .endnote {
+    margin-top: 16pt;
+    border-top: 1px solid var(--line);
+    padding-top: 8pt;
+    color: var(--muted);
+    font-size: 8.3pt;
+  }
+  @media screen {
+    body { max-width: 8.5in; margin: 24px auto; padding: 0 34px 40px; }
+    .cover { min-height: 10in; }
+  }
+</style>
+</head>
+<body>
+  <header class="cover">
+    <div>
+      <div class="brand">SAS_SUBCON</div>
+      <div class="cover-band"></div>
+      <h1>Project Briefing</h1>
+      <p class="subtitle">A plain-language guide to the system flow, database relationships, access rules, and the business logic behind workforce mobilization.</p>
+    </div>
+    <div class="cover-card">
+      <strong>Purpose of this guide</strong><br>
+      Use this to explain what the application does, how a worker application moves through the system, what data is connected, and why each approval or validation exists.
+    </div>
+    <div class="cover-meta">
+      Prepared for a manager discussion · 5 December 2026<br>
+      Based on the current repository implementation. It describes the code paths and models present in this project, not a separate production deployment audit.
+    </div>
+  </header>
+
+  <section class="section first">
+    <div class="eyebrow">01 · Start here</div>
+    <h2>The project in one minute</h2>
+    <p class="lead"><strong>SAS_SUBCON is a workforce onboarding and subcontractor compliance system.</strong> It brings worker submissions, required compliance documents, site reviews, final Head Office approval, and the resulting employee record into one traceable workflow.</p>
+    <p>A supplier submits the worker's details and documents. The system checks that the worker and company are eligible, stores the application, and routes its documents to the correct Medical and HSE reviewers. Welder roles also require a WQT qualification review. Once every required review is approved, Head Office checks conflicts, issues a unique Subcon ID, records the joining date, and activates the worker profile.</p>
+    <div class="callout green">
+      <strong>Short version to say in the meeting:</strong><br>
+      “The system replaces scattered worker onboarding and document checks with a role-controlled, auditable workflow. It validates the submission, routes Medical/HSE and applicable WQT checks, then creates the active workforce profile only after Head Office approval.”
+    </div>
+    <h3>What it manages</h3>
+    <div class="grid2">
+      <div class="card"><h3>Reference data</h3><p>Users and roles, supplier companies, work sites, designations/trades, and per-site review routing.</p></div>
+      <div class="card"><h3>Worker lifecycle</h3><p>Draft/submission, review and correction, approval, active employee profile, later dehire, and an audit history.</p></div>
+      <div class="card"><h3>Documents and notifications</h3><p>PDF compliance documents in MongoDB GridFS, in-app notifications, review updates, and retention cleanup.</p></div>
+      <div class="card"><h3>Operational visibility</h3><p>Role-specific queues, worker roster, request details, reports, exports, SLA waiting-time indicators, and real-time gate updates.</p></div>
+    </div>
+    <h3>Suggested 90-second explanation</h3>
+    <ol>
+      <li><strong>Purpose:</strong> “It manages subcontractor worker onboarding and compliance from supplier submission through active workforce registration.”</li>
+      <li><strong>Flow:</strong> “A worker request is reviewed by Medical and HSE in parallel, plus WQT for welders. Corrections go back to the supplier. Completed requests go to Head Office.”</li>
+      <li><strong>Data:</strong> “The request links to its supplier, site, and designation; after approval, a separate employee profile links back to the request and carries the assigned Subcon ID.”</li>
+      <li><strong>Controls:</strong> “Authentication, role permissions, and supplier/site scope are checked on the server. The system records review history and keeps approved documents for a limited retention period.”</li>
+    </ol>
+  </section>
+
+  <section class="section">
+    <div class="eyebrow">02 · How the application is connected</div>
+    <h2>Architecture and request path</h2>
+    <p>The browser pages use EJS templates and public JavaScript/CSS. A browser action calls an Express route. Middleware checks identity, role/page permissions, and upload requirements. A controller performs validation and database work through Mongoose models. MongoDB stores business records; GridFS stores PDF bytes. The result is returned as JSON or rendered as a page.</p>
+    <div class="flow">
+      <div class="flow-step"><b>Browser / EJS</b>Supplier portal, review desks, reports, admin pages</div><div class="arrow">→</div>
+      <div class="flow-step"><b>Express route</b>URL, HTTP method, request handler</div><div class="arrow">→</div>
+      <div class="flow-step"><b>Middleware</b>Session, permission, scope, input/upload checks</div><div class="arrow">→</div>
+      <div class="flow-step"><b>Controller / service</b>Business rules, database reads/writes</div><div class="arrow">→</div>
+      <div class="flow-step"><b>MongoDB</b>Records + GridFS documents</div>
+    </div>
+    <h3>Application entry points</h3>
+    <table>
+      <thead><tr><th>Path prefix</th><th>Responsibility</th></tr></thead>
+      <tbody>
+        <tr><td><code>/user</code></td><td>Login/logout, dashboards, identity and access management, notifications.</td></tr>
+        <tr><td><code>/site</code></td><td>Site master data, active employee roster, worker search, dehire.</td></tr>
+        <tr><td><code>/supplier</code></td><td>Supplier company records.</td></tr>
+        <tr><td><code>/designation</code></td><td>Worker trade/designation and risk-level records.</td></tr>
+        <tr><td><code>/mobilization</code></td><td>Worker submission, documents, drafts, request details, supplier tracking.</td></tr>
+        <tr><td><code>/admin-review</code></td><td>Medical/HSE queues, Head Office approval, routing, reporting, and related actions.</td></tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>Where the application starts:</strong> <code>index.js</code> creates the Express/HTTP server, connects MongoDB through <code>config/db.js</code>, mounts the route modules, sets up EJS/static assets and Socket.IO, and starts the document-retention and SLA services after the server starts.
+    </div>
+    <h3>Typical HTTP flow</h3>
+    <p>The user opens a page or submits a form; the route applies authentication, permissions, scope and (for uploads) file validation; the controller checks business rules and reads or updates MongoDB; then the browser receives a page or JSON response. In-app notifications and Socket.IO events can update relevant users and review desks.</p>
+  </section>
+
+  <section class="section">
+    <div class="eyebrow">03 · The core business process</div>
+    <h2>Worker mobilization lifecycle</h2>
+    <div class="flow">
+      <div class="flow-step"><b>1 · Submit</b>Supplier enters details and required PDFs</div><div class="arrow">→</div>
+      <div class="flow-step"><b>2 · Review</b>Medical + HSE; WQT when Welder</div><div class="arrow">→</div>
+      <div class="flow-step"><b>3 · Correct</b>Supplier replaces requested document(s)</div><div class="arrow">→</div>
+      <div class="flow-step"><b>4 · Head Office</b>Resolve checks; assign Subcon ID + joining date</div><div class="arrow">→</div>
+      <div class="flow-step"><b>5 · Active</b>Create employee profile and retain docs temporarily</div>
+    </div>
+    <h3>Step-by-step logic</h3>
+    <p><strong>Keep the two records distinct:</strong> the mobilization request is the application and review/audit record; the separate employee profile is the operational roster record created after final approval and linked by <code>mobilization_request_id</code>.</p>
+    <table>
+      <thead><tr><th>Step</th><th>What happens</th><th>What the system records / checks</th></tr></thead>
+      <tbody>
+        <tr><td><strong>1. Submit</strong></td><td>Supplier creates an application with identity, contact, trade, expiry, site, accommodation, sponsor, urgency, and Medical/HSE PDFs. HO/ERP/Developer can also submit with the permitted access.</td><td>Supplier-scoped users are forced to use their linked supplier. Selected suppliers must be active. A valid Civil ID, required fields and required documents are checked. Blacklisted Civil IDs and another open application for that ID are blocked. PDFs are capped at 5 MB and checked by their file signature.</td></tr>
+        <tr><td><strong>2. Determine required reviews</strong></td><td>Medical and HSE reviews are required for every worker. WQT is required only when the designation title contains “Welder”.</td><td>New request status is <code>Under Review</code>; required gate statuses start as <code>Pending</code>. Non-welders get WQT status <code>Not Required</code>.</td></tr>
+        <tr><td><strong>3. Route reviews</strong></td><td>Medical and HSE queues may be routed to review sites different from the worker’s target site.</td><td>Review-routing data maps one target site to its Medic and HSE review sites. If no routing record exists, the target site is the default review site. The worker’s target site stays unchanged.</td></tr>
+        <tr><td><strong>4. Review / request correction</strong></td><td>Reviewers approve a gate, request a replacement document, or reject the request. Review decisions can happen independently.</td><td>Each gate keeps its own status and comment. A correction returns the request to the supplier; the replacement document is versioned, the applicable gate returns to Pending, and the request re-enters site review. Each decision is appended to submission history.</td></tr>
+        <tr><td><strong>5. Ready for HO</strong></td><td>When every required gate is approved, the overall request moves to <code>Pending HO Approval</code>.</td><td>The required set is Medical + HSE, plus WQT for Welder. A non-welder’s Not Required WQT does not block HO.</td></tr>
+        <tr><td><strong>6. HO final approval</strong></td><td>HO/ERP/Developer verifies readiness, supplies or generates a Subcon ID, and records the worker’s joining date. HO may reject instead.</td><td>The server checks status, required reviews, joining-date validity, existing active/pending profiles and other open requests for the Civil ID, and unique Subcon ID. Existing deployment conflicts require resolution or an explicit HO override reason. Other open applications still must be resolved. Generated IDs use a site-code, year, and four-digit sequence format such as <code>SAS-SITECODE-2026-0001</code>.</td></tr>
+        <tr><td><strong>7. Activate</strong></td><td>On approval, the request and employee profile are updated.</td><td>The request becomes <code>Approved</code>; its stage becomes <code>Active</code>. A separate <code>SubcontractorEmployee</code> profile is created immediately with the joining date and Subcon ID. Room/bed assignment is not required.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="section">
+    <div class="eyebrow">04 · State and decision logic</div>
+    <h2>What each status means</h2>
+    <table>
+      <thead><tr><th>Field</th><th>Values / meaning</th><th>Why more than one status exists</th></tr></thead>
+      <tbody>
+        <tr><td>Overall <code>status</code></td><td><code>Under Review</code>, <code>Pending HO Approval</code>, <code>Approved</code>, <code>Rejected</code>, <code>Cancelled</code>; <code>Pending Site Admin</code> remains in the schema for legacy compatibility.</td><td>Summarizes the whole application’s position in the process.</td></tr>
+        <tr><td>Gate statuses</td><td>Medical / HSE: <code>Pending</code>, <code>Approved</code>, <code>Resubmit</code>. WQT also allows <code>Not Required</code>.</td><td>Shows exactly which compliance check is complete or needs a corrected document.</td></tr>
+        <tr><td>Workflow <code>current_stage</code></td><td><code>Site Reviews</code>, <code>Supplier Resubmission</code>, <code>HO Approval</code>, <code>Site Allocation</code>, <code>Active</code>, <code>Closed</code>.</td><td>Tracks where time is being spent and supplies the basis for stage history and SLA reporting.</td></tr>
+        <tr><td>Employee <code>employment_status</code></td><td><code>Active</code>, <code>Inactive</code>, <code>Pending Allocation</code>, <code>Dehired</code>.</td><td>Describes the employee’s roster lifecycle, which is not identical to the request status.</td></tr>
+      </tbody>
+    </table>
+    <h3>Gate decision rule</h3>
+    <p>Think of the required compliance gates as parallel checks, not as one reviewer replacing another:</p>
+    <div class="diagram">                    +-- Medical: Approved? --+
+Submission --> Reviews                       +--> all required gates pass --> Pending HO Approval
+                    +-- HSE: Approved? ------+
+                    +-- WQT: Approved? ------+  (Welder only)
+
+Any required gate asks for correction --> Supplier Resubmission --> replacement PDF
+                                          --> gate returns to Pending --> reviews again
+
+Any authorized reviewer or HO rejects --> Rejected / Closed
+Supplier or permitted global operator withdraws --> Cancelled / Closed</div>
+    <p class="small">The current code keeps a correction request in overall <code>Under Review</code> while the gate status and workflow stage identify the correction. Do not describe the overall status as a separate “Resubmit” state.</p>
+    <h3>How the stage timer works</h3>
+    <p>When a request enters a different stage, the previous stage receives an exit timestamp and a new stage history item is added. Re-entering the same stage does not reset its timer if it is already recorded. Queue/report responses calculate elapsed waiting time; the periodic SLA job creates repeatable in-app escalations for overdue actionable stages.</p>
+    <p>Default SLA threshold and repeat interval are 24 hours; the sweep interval is 60 minutes. These can be configured through <code>SLA_ESCALATION_HOURS</code>, <code>SLA_ESCALATION_REPEAT_HOURS</code>, and <code>SLA_SWEEP_INTERVAL_MINUTES</code>.</p>
+  </section>
+
+  <section class="section">
+    <div class="eyebrow">05 · The data behind the workflow</div>
+    <h2>Database structure and relationships</h2>
+    <p>MongoDB stores application records as documents. Mongoose schemas define fields and use ObjectId references to connect related records. These are logical relationships; related records are normally separate documents, not one large joined SQL row.</p>
+    <div class="diagram">User ---------------------------> Site (site_id, optional)
+  |  \--------------------------> Supplier (supplier_id, optional)
+  |  \--------------------------> AccessRole (role name/template, logical link)
+  |  \--------------------------> Token, Notification, ReportTemplate
+  |  \--------------------------> MobilizationDraft (one draft per user)
+  |  \--------------------------> Blacklist (blacklisted_by)
+  |
+Supplier <---------------------- MobilizationRequest (sub_company_id)
+Site <-------------------------- MobilizationRequest (target_site_id)
+Designation <------------------- MobilizationRequest (designation_id)
+ReviewRouting -----------------> target Site + Medic review Site + HSE review Site
+
+MobilizationRequest <----------- SubcontractorEmployee (mobilization_request_id)
+Supplier <---------------------- SubcontractorEmployee (supplier_id)
+Site <-------------------------- SubcontractorEmployee (current_site_id)
+Designation <------------------- SubcontractorEmployee (designation_id)
+User <-------------------------- SubcontractorEmployee (dehired_by)
+MobilizationRequest <----------- Notification (request_id, optional)
+
+PDF bytes: GridFS bucket "workforce_docs"
+Request fields/document_history store URLs to protected /mobilization/file/:id</div>
+    <h3>Core records at a glance</h3>
+    <table>
+      <thead><tr><th>Model / record</th><th>What it represents</th><th>Key links / role</th></tr></thead>
+      <tbody>
+        <tr><td><code>User</code></td><td>Login identity, role, active state, site/supplier scope, permission overrides.</td><td>Optional Site/Supplier references; users are referenced by tokens, notifications, templates, review routing, and employee dehire history.</td></tr>
+        <tr><td><code>AccessRole</code></td><td>Custom role label, global/site/supplier scope, and page/action grants.</td><td>Users carry a role name; access resolution looks up the role definition by that name. Built-in roles also have default permissions in configuration.</td></tr>
+        <tr><td><code>Token</code></td><td>Database record for an active login session.</td><td>References User; token is marked inactive on logout/new login, and MongoDB expires old records after seven days.</td></tr>
+        <tr><td><code>Supplier</code>, <code>Site</code>, <code>Designation</code></td><td>Reference/master data for contracting company, work location, and worker trade/risk.</td><td>Referenced by users and the application/employee records.</td></tr>
+        <tr><td><code>ReviewRouting</code></td><td>Per-target-site assignment of Medic and HSE review locations.</td><td>References the target Site, two reviewer Sites, and the User who changed the routing.</td></tr>
+        <tr><td><code>MobilizationRequest</code></td><td>Submitted worker packet, compliance gate states/comments, document versions, stage, Subcon ID, and history.</td><td>References Designation, target Site, and Supplier; may later link to one employee profile.</td></tr>
+        <tr><td><code>SubcontractorEmployee</code></td><td>Approved worker’s active/roster record and later employment/dehire history.</td><td>References source request, Designation, current Site, Supplier, and optional User who dehired the worker.</td></tr>
+        <tr><td><code>MobilizationDraft</code></td><td>Saved form values before final submission.</td><td>One unique draft per User; may carry a Supplier reference. It stores form values, not the uploaded PDF bytes.</td></tr>
+        <tr><td><code>Blacklist</code></td><td>Blocked Civil ID with reason and date.</td><td>References the User who created the blacklist record; checked before accepting a new submission.</td></tr>
+        <tr><td><code>Notification</code></td><td>In-app action, SLA, or system message and read state.</td><td>References recipient User and optionally a MobilizationRequest; unique recipient/event key prevents duplicate event notices.</td></tr>
+        <tr><td><code>ReportTemplate</code></td><td>User’s saved report filters and selected fields.</td><td>References the template owner User.</td></tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>Document storage:</strong> MongoDB GridFS stores the binary PDF data in bucket <code>workforce_docs</code>. The application record stores URL references and a per-gate document history (version, upload time, and uploader metadata). The file route checks the request’s supplier/site/reviewer scope before streaming.
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="eyebrow">06 · Access and governance</div>
+    <h2>How role, permission, and scope work</h2>
+    <p>Access is not just “is this person logged in?” The server applies authentication, page/action permission, and data scope. Effective permissions are evaluated from the user’s role defaults or saved role template, then user-specific page overrides. Protected access rules preserve dashboard access and protect Developer-level administration.</p>
+    <table>
+      <thead><tr><th>Role / scope</th><th>Typical responsibility in the workflow</th></tr></thead>
+      <tbody>
+        <tr><td><strong>SUPPLIER · supplier scope</strong></td><td>Submit and track its own workers; upload corrected documents; cannot see other suppliers’ requests.</td></tr>
+        <tr><td><strong>SITE_MEDIC · site scope</strong></td><td>Review the Medical gate for requests routed to its assigned review site.</td></tr>
+        <tr><td><strong>SITE_HSE · site scope</strong></td><td>Review HSE and applicable WQT gates for requests routed to its assigned review site.</td></tr>
+        <tr><td><strong>HO / ERP_TEAM · global scope</strong></td><td>Operational review and final approval; manage review routing; view global queues/reports subject to page permissions.</td></tr>
+        <tr><td><strong>DEVELOPER · global scope</strong></td><td>System administration, users and master data, plus operational access.</td></tr>
+        <tr><td><strong>SITE_MANAGER · site scope</strong></td><td>Use the assigned-site roster and dehire workflow; cannot administer site master data as a Developer can.</td></tr>
+        <tr><td><strong>GM · global scope</strong></td><td>Report viewing by default; no approval rights from the default role grant.</td></tr>
+        <tr><td><strong>Custom role</strong></td><td>Uses a configured global, site, or supplier scope and explicitly assigned page actions.</td></tr>
+      </tbody>
+    </table>
+    <h3>Authentication in simple terms</h3>
+    <ol>
+      <li>Password is checked against its bcrypt hash.</li>
+      <li>Successful login creates a signed JWT and an active <code>Token</code> database record. A new login deactivates the user’s older active session token.</li>
+      <li>Protected requests may carry the token in an Authorization header or cookie; middleware also supports a query token for compatibility.</li>
+      <li>The server verifies the JWT and that its matching database Token record is still active, then loads the user’s current role, status, scope and effective permissions.</li>
+      <li>Controllers apply ownership checks: for example, matching a supplier ID or assigned site ID against the requested record.</li>
+    </ol>
+    <div class="callout amber">
+      <strong>Useful way to explain the security model:</strong> “Permission says which action is allowed; scope says which records that action can reach. Both are enforced server-side, so hiding a button in the browser is not the security boundary.”
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="eyebrow">07 · Safeguards and operational behavior</div>
+    <h2>Checks, history, alerts, and files</h2>
+    <div class="grid2">
+      <div class="card">
+        <h3>Submission validation</h3>
+        <ul>
+          <li>Required worker fields and company are checked.</li>
+          <li>Supplier-scoped accounts cannot choose a different supplier.</li>
+          <li>Inactive suppliers cannot be selected for new requests.</li>
+          <li>Civil IDs require 8 digits; spaces and hyphens are ignored.</li>
+          <li>Oman mobile uses a fixed +968 prefix and 8 local digits.</li>
+          <li>Names allow English letters and spaces, then save in Title Case.</li>
+          <li>Blacklisted and already-open Civil ID applications are blocked.</li>
+          <li>Medical + HSE PDFs are required; WQT PDF is required for Welder designations.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Audit and duplicate checks</h3>
+        <ul>
+          <li>Submission and review actions are appended to application history.</li>
+          <li>Document replacements retain gate-specific version records.</li>
+          <li>HO checks existing Active/Pending Allocation profiles and other open applications.</li>
+          <li>Subcon ID uniqueness is checked against requests and employee records.</li>
+          <li>Dehire requires a reason and is added to employee and request history.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>In-app notifications</h3>
+        <ul>
+          <li>Sent to role and site/supplier-scoped recipients.</li>
+          <li>Cover reviews due, corrections, HO readiness, activation, conflicts and SLA delays.</li>
+          <li>Recipient/event key helps avoid creating duplicate notices.</li>
+          <li>Notifications are in-app; no outbound email delivery provider is configured in the project.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Operational helpers</h3>
+        <ul>
+          <li>Socket.IO broadcasts review-gate updates to connected desks.</li>
+          <li>Reports show request status, workforce metrics and elapsed stage time.</li>
+          <li>Bulk Excel intake parses rows and surfaces Civil ID/data issues before submission.</li>
+          <li>Health route checks MongoDB and GridFS availability.</li>
+        </ul>
+      </div>
+    </div>
+    <h3>What happens after an approved worker leaves</h3>
+    <p>The roster workflow changes the employee profile to <code>Dehired</code>, requires a reason, records who and when, and adds a corresponding event to the source request history. This does not erase the request. Old <code>Pending Allocation</code> employee profiles are a legacy compatibility case; they can be activated by recording a joining date through the site-allocation endpoint. New HO approvals activate profiles immediately and do not require a room/bed assignment.</p>
+    <p class="small">The installable/offline fallback caches static assets only; business pages and workflow actions still require network access.</p>
+  </section>
+
+  <section class="section">
+    <div class="eyebrow">08 · A concrete example</div>
+    <h2>Example: a Welder submitted for a project site</h2>
+    <ol>
+      <li>A Supplier user is signed in and submits worker details, a target site, and Medical, HSE, and WQT PDFs. The supplier ID comes from the signed-in user’s account.</li>
+      <li>The server validates required fields, supplier status, Civil ID/blacklist/open-request checks, and document file signatures. It saves the request with three pending review gates.</li>
+      <li>The request’s target site has a routing record: its Medical desk is at one site and HSE/WQT is assigned to another. The request remains assigned to the original target site, while reviewers see it in their routed queues.</li>
+      <li>Medical approves. HSE requests a corrected document. The application remains in progress; the HSE gate is marked for resubmission, a comment is visible to the supplier, and an in-app notification is created.</li>
+      <li>The supplier uploads a replacement HSE PDF. The application records the new document version, resets HSE to Pending, and routes the request back to site review.</li>
+      <li>Medical, HSE and WQT are now all approved. The request advances to Pending HO Approval and Head Office receives an action notice.</li>
+      <li>HO checks for another active employee or open application with the same Civil ID, enters a joining date, and assigns a unique Subcon ID.</li>
+      <li>The system approves the request, creates an Active employee profile linked to the request, logs the approval, and schedules all document versions for deletion after 10 days.</li>
+    </ol>
+    <div class="callout green">
+      <strong>Why this is useful:</strong> the process has clear responsibility at each step, a request can be corrected without losing prior review history, duplicate identity conflicts are considered before activation, and the active roster is created only at final approval.
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="eyebrow">09 · Common manager questions</div>
+    <h2>Answers to keep handy</h2>
+    <p class="question">“Why do we have a request and an employee record?”</p>
+    <p>The request records the application and approval trail. The employee record is the active workforce profile used by the roster. Keeping them separate preserves the application history while the employee lifecycle continues.</p>
+    <p class="question">“Why are Medical and HSE independent?”</p>
+    <p>They are distinct compliance responsibilities and can be evaluated independently. The application moves to Head Office only when every required gate is approved.</p>
+    <p class="question">“Why is WQT conditional?”</p>
+    <p>It is a Welder qualification check. The current rule identifies it from the designation title containing “Welder”; non-Welder roles set WQT to Not Required.</p>
+    <p class="question">“What if the worker has been submitted before?”</p>
+    <p>New submissions are blocked if there is another open application or a blacklist match. Before final approval, HO also checks existing Active or legacy Pending Allocation employee profiles for the Civil ID. A deployment conflict must be resolved or deliberately overridden with an audit reason; another open application still blocks approval.</p>
+    <p class="question">“Does review routing change the worker’s site?”</p>
+    <p>No. It changes which site’s team processes the Medical/HSE review. The request’s target site and eventual employee site remain the original work site.</p>
+    <p class="question">“Does approved mean a room has been assigned?”</p>
+    <p>No. The current approval process records a joining date and activates the employee immediately. Room/bed assignment is not a prerequisite.</p>
+    <p class="question">“Does the system email the supplier?”</p>
+    <p>The current code creates in-app notifications. It can build an approval message body, but the repository does not show a configured outbound email provider.</p>
+    <p class="question">“Are the uploaded PDFs kept forever?”</p>
+    <p>No. After final approval, the current code schedules document files for a 10-day retention period and the hourly sweep deletes the GridFS file blobs. The worker request and employee profile remain.</p>
+    <p class="question">“Can users work offline?”</p>
+    <p>They may get cached static assets and an offline fallback page. Submission, review, upload, approval, reporting data and PDFs need the server/network.</p>
+  </section>
+
+  <section class="section">
+    <div class="eyebrow">10 · A map back to the code</div>
+    <h2>Where the main pieces live</h2>
+    <ul class="source-list">
+      <li><code>index.js</code> — application startup, route mounts, health endpoint and background services.</li>
+      <li><code>routes/</code> — HTTP endpoints, page rendering and middleware attachment.</li>
+      <li><code>controllers/mobilization_controller.js</code> — submission, corrections, request data, bulk intake and scope logic.</li>
+      <li><code>controllers/admin_review_controller.js</code> — review decisions, HO approval, employee activation and queues.</li>
+      <li><code>controllers/user_controller.js</code> — login, logout and user lifecycle.</li>
+      <li><code>middleware/auth.js</code> — JWT plus active database session validation.</li>
+      <li><code>middleware/role_access.js</code> — role, page action and permission enforcement.</li>
+      <li><code>services/access_control_service.js</code> — effective permission and role context resolution.</li>
+      <li><code>config/page_permissions.js</code> — built-in roles, page catalog, defaults and route permission mapping.</li>
+      <li><code>config/db.js</code> — MongoDB connection and shared GridFS bucket configuration.</li>
+      <li><code>models/</code> — Mongoose record schemas and references.</li>
+      <li><code>utils/review_routing.js</code> — reviewer site mapping and access checks.</li>
+      <li><code>utils/application_stage.js</code> — stage transitions and stage timestamps.</li>
+      <li><code>utils/notification_service.js</code> — scoped in-app notification creation.</li>
+      <li><code>utils/sla_service.js</code> — overdue-stage escalation sweep.</li>
+      <li><code>utils/document_purger.js</code> — scheduled GridFS document retention and cleanup.</li>
+      <li><code>controllers/sites_controller.js</code> — worker roster search and dehire logic.</li>
+      <li><code>views/</code> and <code>public/</code> — EJS pages, browser scripts, styles and PWA assets.</li>
+    </ul>
+    <h3>Useful technical facts</h3>
+    <ul>
+      <li>Server: CommonJS Node.js with Express 5; default port is 9002 or <code>PORT</code>.</li>
+      <li>Database: MongoDB through Mongoose; configured by <code>MONGO_URL</code>, with a compatibility fallback.</li>
+      <li>PDF storage: MongoDB GridFS bucket named <code>workforce_docs</code>.</li>
+      <li>UI: EJS-rendered pages with static browser assets.</li>
+      <li>Tests: Jest test suite is defined in <code>package.json</code>; repository test files cover access control, review routing, workflow stages, uploads, reports, and related behaviors.</li>
+    </ul>
+    <div class="endnote">
+      This briefing is based on the source code and schemas in the repository as inspected for the meeting. It is intentionally written as a business-flow explanation rather than a line-by-line code reference. If a manager asks about a specific screen or decision, trace its route to the controller and model named above.
+    </div>
+  </section>
+</body>
+</html>

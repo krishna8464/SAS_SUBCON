@@ -30,10 +30,10 @@ const makeRequest = overrides => ({
     _id: "64b000000000000000000001",
     status: "Pending HO Approval",
     employee_name: "Old Worker",
-    civil_id: "123456789",
+    civil_id: "12345678",
     nationality: "Indian",
     dob: new Date("1990-01-01T00:00:00.000Z"),
-    mobile_number: "90000000",
+    mobile_number: "+96890000000",
     civil_expire: new Date("2030-01-01T00:00:00.000Z"),
     designation_id: { _id: "64b000000000000000000002", title: "Technician" },
     target_site_id: { _id: "64b000000000000000000003", site_name: "Main Site" },
@@ -83,10 +83,10 @@ describe("updateMobilizationApplication", () => {
             params: { id: request._id },
             body: {
                 employee_name: "New Worker",
-                civil_id: "987654321",
+                civil_id: "87654321",
                 nationality: "Indian",
                 dob: "1990-01-01",
-                mobile_number: "90000000",
+                mobile_number: "99887766",
                 civil_expire: "2030-01-01",
                 designation_id: designation._id,
                 target_site_id: site._id,
@@ -99,14 +99,99 @@ describe("updateMobilizationApplication", () => {
 
         expect(response.status).toHaveBeenCalledWith(200);
         expect(request.employee_name).toBe("New Worker");
+        expect(request.mobile_number).toBe("+96899887766");
         expect(request.status).toBe("Under Review");
         expect(request.medical_status).toBe("Pending");
         expect(request.hse_status).toBe("Pending");
         expect(request.submission_history).toHaveLength(1);
         expect(request.submission_history[0].action).toBe("Application Updated");
         expect(request.submission_history[0].notes).toContain("Worker name: Old Worker to New Worker");
-        expect(request.submission_history[0].notes).toContain("Civil ID: ending 6789 to ending 4321");
-        expect(request.submission_history[0].notes).not.toContain("123456789");
+        expect(request.submission_history[0].notes).toContain("Civil ID: ending 5678 to ending 4321");
+        expect(request.submission_history[0].notes).not.toContain("12345678");
+        expect(request.save).toHaveBeenCalled();
+    });
+
+    it.each([
+        ["employee_name", "Worker 12"],
+        ["civil_id", "1234-567"],
+        ["mobile_number", "9911A233"]
+    ])("rejects invalid %s values without saving", async (field, invalidValue) => {
+        const request = makeRequest();
+        MobilizationRequest.findOne.mockReturnValue(makeRequestQuery(request));
+
+        const response = makeResponse();
+        await updateMobilizationApplication({
+            user: {
+                id: "supplier-user",
+                scopeType: "supplier",
+                supplier_id: "supplier-id",
+                pagePermissions: { mobilization: ["view", "edit"] }
+            },
+            params: { id: request._id },
+            body: {
+                employee_name: "New Worker",
+                civil_id: "87654321",
+                nationality: "Indian",
+                dob: "1990-01-01",
+                mobile_number: "99112233",
+                civil_expire: "2030-01-01",
+                designation_id: "64b000000000000000000002",
+                target_site_id: "64b000000000000000000003",
+                accommodation_type: "2SS",
+                sponsor_company: "SAS",
+                urgency: "Normal",
+                remarks: "",
+                [field]: invalidValue
+            }
+        }, response);
+
+        expect(response.status).toHaveBeenCalledWith(400);
+        expect(request.save).not.toHaveBeenCalled();
+    });
+
+    it("standardizes unchanged name and Civil ID formatting without reopening reviews", async () => {
+        const request = makeRequest({
+            employee_name: "JOHN   SMITH",
+            civil_id: "1234-5678",
+            mobile_number: "+96899112233"
+        });
+        const designation = { _id: "64b000000000000000000002", title: "Technician", status: "Active" };
+        const site = { _id: "64b000000000000000000003", site_name: "Main Site", status: "Active" };
+        MobilizationRequest.findOne.mockReturnValue(makeRequestQuery(request));
+        Designation.findById.mockResolvedValue(designation);
+        Site.findById.mockResolvedValue(site);
+
+        const response = makeResponse();
+        await updateMobilizationApplication({
+            user: {
+                id: "supplier-user",
+                scopeType: "supplier",
+                supplier_id: "supplier-id",
+                pagePermissions: { mobilization: ["view", "edit"] }
+            },
+            params: { id: request._id },
+            body: {
+                employee_name: "john smith",
+                civil_id: "12345678",
+                nationality: "Indian",
+                dob: "1990-01-01",
+                mobile_number: "99112233",
+                civil_expire: "2030-01-01",
+                designation_id: designation._id,
+                target_site_id: site._id,
+                accommodation_type: "2SS",
+                sponsor_company: "SAS",
+                urgency: "Normal",
+                remarks: ""
+            }
+        }, response);
+
+        expect(response.status).toHaveBeenCalledWith(200);
+        expect(request.employee_name).toBe("John Smith");
+        expect(request.civil_id).toBe("12345678");
+        expect(request.medical_status).toBe("Approved");
+        expect(request.hse_status).toBe("Approved");
+        expect(request.submission_history[0].notes).toContain("formatting was standardized");
         expect(request.save).toHaveBeenCalled();
     });
 

@@ -5,7 +5,8 @@ const SubcontractorEmployee = require("../models/subcontractor_employee");
 const Designation = require("../models/designation");
 const Blacklist = require("../models/blacklist");
 const Supplier = require("../models/supplier");
-const { civilIdMatchRegex, normalizeCivilId } = require("../utils/civil_id");
+const { civilIdMatchRegex, isValidCivilId, normalizeCivilId } = require("../utils/civil_id");
+const { normalizeOmanMobileNumber, normalizeWorkerName } = require("../utils/worker_data");
 const { transitionApplicationStage } = require("../utils/application_stage");
 const { dispatchInAppNotification, notifyRequestReviewers } = require("../utils/notification_service");
 const mongoose = require("mongoose");
@@ -169,7 +170,10 @@ function recordDocumentVersion(request, gate, fileUrl, actor, uploadedAt) {
 }
 
 const createMobilizationRequest = async (req, res) => {
-    const temporaryFilesToCleanup = [];
+    const uploadedFiles = Array.isArray(req.files)
+        ? req.files
+        : Object.values(req.files || {}).reduce((files, value) => files.concat(value || []), []);
+    const temporaryFilesToCleanup = uploadedFiles.map(file => file && file.path).filter(Boolean);
 
     try {
         const { 
@@ -193,6 +197,18 @@ const createMobilizationRequest = async (req, res) => {
 
         if (!civil_id || !employee_name || !nationality || !dob || !mobile_number || !designation_id || !civil_expire || !accommodation_type || !target_site_id || !sponsor_company) {
             return res.status(400).json({ message: "All required fields are mandatory." });
+        }
+        const standardizedName = normalizeWorkerName(employee_name);
+        if (!standardizedName) {
+            return res.status(400).json({ message: "Worker name may contain English letters and spaces only." });
+        }
+        const standardizedMobileNumber = normalizeOmanMobileNumber(mobile_number);
+        if (!standardizedMobileNumber) {
+            return res.status(400).json({ message: "Enter exactly 8 Oman mobile digits without the +968 country code." });
+        }
+        const cleanCivilId = normalizeCivilId(civil_id);
+        if (!isValidCivilId(cleanCivilId)) {
+            return res.status(400).json({ message: "Enter an 8-digit Civil ID. Spaces and hyphens are ignored." });
         }
         if (req.user.isCustomRole && req.user.scopeType === "site"
             && String(target_site_id) !== String(req.user.site_id)) {
@@ -226,8 +242,6 @@ const createMobilizationRequest = async (req, res) => {
                     return reject(new Error("File structural extraction mismatch! Binary upload target is undefined."));
                 }
 
-                temporaryFilesToCleanup.push(fileObject.path);
-                
                 const uploadStream = bucket.openUploadStream(`${Date.now()}-${fileObject.filename}`, {
                     contentType: fileObject.mimetype
                 });
@@ -260,8 +274,6 @@ const createMobilizationRequest = async (req, res) => {
             assignedWqtStatus = "Pending";
         }
 
-        const cleanCivilId = normalizeCivilId(civil_id);
-        if (!cleanCivilId) return res.status(400).json({ message: "Enter a valid Civil ID." });
         const isBlacklisted = await Blacklist.findOne({ civil_id: civilIdMatchRegex(cleanCivilId) });
         if (isBlacklisted) {
             return res.status(403).json({ message: `Deployment Blocked! Employee is blacklisted.` });
@@ -286,10 +298,10 @@ const createMobilizationRequest = async (req, res) => {
 
         const newRequest = new MobilizationRequest({
             civil_id: cleanCivilId,
-            employee_name: employee_name.trim(),
+            employee_name: standardizedName,
             nationality: nationality.trim(),
             dob: new Date(dob),
-            mobile_number: mobile_number.trim(),
+            mobile_number: standardizedMobileNumber,
             designation_id: new mongoose.Types.ObjectId(designation_id),
             target_site_id: new mongoose.Types.ObjectId(target_site_id),
             sub_company_id: contractCompany._id,
@@ -716,11 +728,20 @@ const updateMobilizationApplication = async (req, res) => {
                 return res.status(400).json({ message: "Complete all required worker details before saving." });
             }
         }
+        const standardizedName = normalizeWorkerName(body.employee_name);
+        if (!standardizedName) {
+            return res.status(400).json({ message: "Worker name may contain English letters and spaces only." });
+        }
+        const wasNameFormattingChanged = String(request.employee_name || "") !== standardizedName;
+        const standardizedMobileNumber = normalizeOmanMobileNumber(body.mobile_number);
+        if (!standardizedMobileNumber) {
+            return res.status(400).json({ message: "Enter exactly 8 Oman mobile digits without the +968 country code." });
+        }
         const textLimits = {
             employee_name: 120,
             civil_id: 40,
             nationality: 80,
-            mobile_number: 40,
+            mobile_number: 8,
             sponsor_company: 120
         };
         if (Object.keys(textLimits).some(field => body[field].trim().length > textLimits[field])) {
@@ -750,7 +771,10 @@ const updateMobilizationApplication = async (req, res) => {
         }
 
         const cleanCivilId = normalizeCivilId(body.civil_id);
-        if (!cleanCivilId) return res.status(400).json({ message: "Enter a valid Civil ID." });
+        if (!isValidCivilId(cleanCivilId)) {
+            return res.status(400).json({ message: "Enter an 8-digit Civil ID. Spaces and hyphens are ignored." });
+        }
+        const wasCivilIdFormattingChanged = String(request.civil_id || "") !== cleanCivilId;
         const civilIdChanged = cleanCivilId !== normalizeCivilId(request.civil_id);
         if (civilIdChanged) {
             const isBlacklisted = await Blacklist.exists({ civil_id: civilIdMatchRegex(cleanCivilId) });
@@ -805,11 +829,11 @@ const updateMobilizationApplication = async (req, res) => {
             remarks: request.remarks || ""
         };
         const newValues = {
-            employee_name: body.employee_name.trim(),
+            employee_name: standardizedName,
             civil_id: cleanCivilId,
             nationality: body.nationality.trim(),
             dob,
-            mobile_number: body.mobile_number.trim(),
+            mobile_number: standardizedMobileNumber,
             civil_expire: civilExpire,
             designation_id: designation._id,
             target_site_id: site._id,
@@ -862,11 +886,19 @@ const updateMobilizationApplication = async (req, res) => {
                 ? String(oldValue || "")
                 : dateFields.has(field)
                     ? displayValue(field, oldValue)
+                    : field === "employee_name"
+                        ? normalizeWorkerName(oldValue)
+                    : field === "civil_id"
+                        ? normalizeCivilId(oldValue)
                     : String(oldValue || "").trim();
             const newComparison = idFields.has(field)
                 ? String(newValue || "")
                 : dateFields.has(field)
                     ? displayValue(field, newValue)
+                    : field === "employee_name"
+                        ? normalizeWorkerName(newValue)
+                    : field === "civil_id"
+                        ? normalizeCivilId(newValue)
                     : String(newValue || "").trim();
             if (oldComparison === newComparison) continue;
 
@@ -875,7 +907,30 @@ const updateMobilizationApplication = async (req, res) => {
             request[field] = newValue;
         }
 
+        const standardizationNotes = [];
+        if (wasNameFormattingChanged) {
+            request.employee_name = standardizedName;
+            standardizationNotes.push("Worker name capitalization and spacing were standardized.");
+        }
+        if (wasCivilIdFormattingChanged) request.civil_id = cleanCivilId;
+        if (wasCivilIdFormattingChanged) {
+            standardizationNotes.push("Civil ID formatting was standardized.");
+        }
+
         if (!changedFields.length) {
+            if (standardizationNotes.length) {
+                request.submission_history.push({
+                    action: "Application Updated",
+                    by_user: req.user.id || req.user.userid || "Application user",
+                    timestamp: new Date().toISOString(),
+                    notes: standardizationNotes.join(" ")
+                });
+                await request.save();
+                return res.status(200).json({
+                    message: "Worker details were standardized and saved.",
+                    request
+                });
+            }
             return res.status(200).json({ message: "No application details were changed.", request });
         }
 
@@ -895,7 +950,7 @@ const updateMobilizationApplication = async (req, res) => {
             transitionApplicationStage(request, "Site Reviews");
         }
 
-        const historyNote = `Application details updated: ${auditChanges.join("; ")}.${requiresReviewReset ? " Medical, safety, and applicable qualification reviews were reopened." : ""}`;
+        const historyNote = `Application details updated: ${auditChanges.join("; ")}.${standardizationNotes.join(" ")}${requiresReviewReset ? " Medical, safety, and applicable qualification reviews were reopened." : ""}`;
         request.submission_history.push({
             action: "Application Updated",
             by_user: req.user.id || req.user.userid || "Application user",
@@ -1126,10 +1181,22 @@ const parseBulkExcelRows = async (req, res) => {
             const civilId = normalizeCivilId(getVal("civil_id"));
             if (row.__civilIdIssue) addCivilIdIssue(row.__civilIdIssue);
             else if (!civilId) addCivilIdIssue("Invalid Civil ID");
+            else if (!isValidCivilId(civilId)) {
+                addCivilIdIssue("Civil ID must contain exactly 8 digits (spaces and hyphens are ignored)");
+            }
             else if (seenCivilIds.has(civilId)) {
                 addCivilIdIssue(`Duplicate Civil ID in this workbook (row ${seenCivilIds.get(civilId)})`);
             } else {
                 seenCivilIds.set(civilId, row.__excelRow || index + 2);
+            }
+
+            const rawEmployeeName = getVal("employee_name");
+            if (rawEmployeeName && !normalizeWorkerName(rawEmployeeName)) {
+                issues.push("Employee name must contain English letters and spaces only");
+            }
+            const rawMobileNumber = getVal("mobile_number");
+            if (rawMobileNumber && !normalizeOmanMobileNumber(rawMobileNumber)) {
+                issues.push("Oman mobile number must be exactly 8 digits without +968");
             }
 
             for (const column of BULK_COLUMNS) {
@@ -1189,7 +1256,7 @@ const parseBulkExcelRows = async (req, res) => {
                 issues.push(rawSite ? `Unmatched Site '${rawSite}' - please select from dropdown` : "Missing Target Site");
             }
 
-            if (civilId) {
+            if (isValidCivilId(civilId)) {
                 const blacklisted = await Blacklist.findOne({ civil_id: civilIdMatchRegex(civilId) });
                 if (blacklisted) addCivilIdIssue("Civil ID is blacklisted");
 
@@ -1280,7 +1347,10 @@ const downloadMobilizationTemplate = (req, res) => {
         ["3. Use YYYY-MM-DD for DOB and Civil expiry dates."],
         ["4. WQT PDF is required only for Welder designations."],
         ["5. Keep Civil ID cells formatted as Text. Do not convert IDs to scientific notation."],
-        ["6. Remove this guidance sheet only if the workbook remains named Workers."]
+        ["6. Enter an 8-digit Civil ID; spaces and hyphens are removed during validation."],
+        ["7. Enter the 8 local Oman mobile digits only; do not include +968."],
+        ["8. Worker names must use English letters and spaces only; capitalization is standardized when submitted."],
+        ["9. Remove this guidance sheet only if the workbook remains named Workers."]
     ]);
     XLSX.utils.book_append_sheet(workbook, guidance, "Guidance");
 
@@ -1304,7 +1374,7 @@ const checkBulkCivilIds = async (req, res) => {
                 civilId: normalizeCivilId(value.civil_id)
             };
         });
-        const validCivilIds = [...new Set(entries.map(entry => entry.civilId).filter(Boolean))];
+        const validCivilIds = [...new Set(entries.map(entry => entry.civilId).filter(isValidCivilId))];
         const patterns = validCivilIds.map(civilIdMatchRegex);
 
         const [blacklisted, openRequests, activeProfiles] = patterns.length
@@ -1332,6 +1402,8 @@ const checkBulkCivilIds = async (req, res) => {
             const issues = [];
             if (!entry.civilId) {
                 issues.push("Invalid Civil ID");
+            } else if (!isValidCivilId(entry.civilId)) {
+                issues.push("Civil ID must contain exactly 8 digits (spaces and hyphens are ignored)");
             } else {
                 if (firstRows.has(entry.civilId)) {
                     issues.push(`Duplicate Civil ID in this workbook (row ${firstRows.get(entry.civilId)})`);
@@ -1356,13 +1428,32 @@ const checkBulkCivilIds = async (req, res) => {
 };
 
 const submitBulkWorkers = async (req, res) => {
-    const tempFiles = [];
+    const tempFiles = (req.files || []).map(file => file.path).filter(Boolean);
     try {
         let workers;
         try { workers = JSON.parse(req.body.workers || req.body.rows || "[]"); } catch (error) {
             return res.status(400).json({ message: "Invalid worker batch payload." });
         }
         if (!Array.isArray(workers) || !workers.length) return res.status(400).json({ message: "No workers supplied for bulk submission." });
+
+        workers = workers.map((worker, index) => {
+            if (!worker || typeof worker !== "object" || Array.isArray(worker)) {
+                throw new Error(`Worker row ${index + 1}: required fields are missing.`);
+            }
+            const civilId = normalizeCivilId(worker.civil_id);
+            if (!isValidCivilId(civilId)) {
+                throw new Error(`Worker row ${index + 1}: Civil ID must contain exactly 8 digits (spaces and hyphens are ignored).`);
+            }
+            const employeeName = normalizeWorkerName(worker.employee_name);
+            if (!employeeName) {
+                throw new Error(`Worker row ${index + 1}: invalid employee name (use English letters and spaces only).`);
+            }
+            const mobileNumber = normalizeOmanMobileNumber(String(worker.mobile_number || ""));
+            if (!mobileNumber) {
+                throw new Error(`Worker row ${index + 1}: invalid Oman mobile number; enter exactly 8 digits without +968.`);
+            }
+            return { ...worker, civil_id: civilId, employee_name: employeeName, mobile_number: mobileNumber };
+        });
 
         const isSupplierScoped = req.user.scopeType === "supplier" || req.user.role === "SUPPLIER";
         const supplierId = isSupplierScoped
@@ -1372,7 +1463,6 @@ const submitBulkWorkers = async (req, res) => {
 
         const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "workforce_docs" });
         const streamFile = (file) => new Promise((resolve, reject) => {
-            tempFiles.push(file.path);
             const uploadStream = bucket.openUploadStream(`${Date.now()}-${file.originalname}`, { contentType: "application/pdf" });
             fs.createReadStream(file.path).pipe(uploadStream)
                 .on("error", reject)
@@ -1387,8 +1477,10 @@ const submitBulkWorkers = async (req, res) => {
             if (!designation || designation.status === "Inactive") throw new Error(`Worker row ${index + 1}: invalid designation.`);
             if (!site || site.status !== "Active") throw new Error(`Worker row ${index + 1}: invalid site.`);
 
-            const civilId = normalizeCivilId(worker.civil_id);
-            if (!civilId || !worker.employee_name || !worker.nationality || !worker.dob || !worker.civil_expiry) {
+            const civilId = worker.civil_id;
+            const employeeName = worker.employee_name;
+            const mobileNumber = worker.mobile_number;
+            if (!worker.nationality || !worker.dob || !worker.civil_expiry) {
                 throw new Error(`Worker row ${index + 1}: required fields are missing.`);
             }
             if (new Date(worker.civil_expiry) <= new Date()) throw new Error(`Worker row ${index + 1}: Civil ID expired.`);
@@ -1432,10 +1524,10 @@ const submitBulkWorkers = async (req, res) => {
             const stageStartedAt = new Date();
             const request = new MobilizationRequest({
                 civil_id: civilId,
-                employee_name: String(worker.employee_name).trim(),
+                employee_name: employeeName,
                 nationality: String(worker.nationality).trim(),
                 dob: new Date(worker.dob),
-                mobile_number: String(worker.mobile_number || "").trim(),
+                mobile_number: mobileNumber,
                 designation_id: designation._id,
                 target_site_id: site._id,
                 sub_company_id: contractCompany._id,
@@ -1470,6 +1562,9 @@ const submitBulkWorkers = async (req, res) => {
         res.status(201).json({ message: `${created.length} workers submitted successfully.`, count: created.length, requests: created });
     } catch (error) {
         const validationMessages = {
+            "invalid employee name (use English letters and spaces only).": "the worker name must contain English letters and spaces only.",
+            "invalid Oman mobile number; enter exactly 8 digits without +968.": "enter an 8-digit Oman mobile number without the +968 country code.",
+            "Civil ID must contain exactly 8 digits (spaces and hyphens are ignored).": "enter an 8-digit Civil ID. Spaces and hyphens are ignored.",
             "invalid designation.": "the selected trade is not available.",
             "invalid site.": "the selected work site is not available.",
             "required fields are missing.": "required worker details are missing.",

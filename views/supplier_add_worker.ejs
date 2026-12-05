@@ -96,11 +96,11 @@
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Oman Civil ID Number <span class="text-rose-400">*</span></label>
-                                <input type="text" id="civil_id" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition font-mono" placeholder="e.g., 10928374">
+                                <input type="text" id="civil_id" required inputmode="numeric" maxlength="40" pattern="[0-9 -]+" title="Enter an 8-digit Civil ID. Spaces and hyphens are allowed and will be removed." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition font-mono" placeholder="e.g., 10928374">
                             </div>
                             <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Full Employee Name <span class="text-rose-400">*</span></label>
-                                <input type="text" id="employee_name" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition" placeholder="As stated on Oman Civil ID">
+                                <input type="text" id="employee_name" required maxlength="120" pattern="[A-Za-z]+([ ]+[A-Za-z]+)*" title="Use English letters and spaces only. Name capitalization will be standardized when saved." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition" placeholder="As stated on Oman Civil ID">
                             </div>
                             <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Employee Nationality <span class="text-rose-400">*</span></label>
@@ -121,7 +121,10 @@
                             </div>
                             <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Contact Mobile Number <span class="text-rose-400">*</span></label>
-                                <input type="text" id="mobile_number" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition" placeholder="e.g., 99445566">
+                                <div class="flex">
+                                    <span class="inline-flex items-center rounded-l-xl border border-r-0 border-slate-700 bg-slate-800 px-3 text-sm font-bold text-slate-300">+968</span>
+                                    <input type="tel" id="mobile_number" required inputmode="numeric" autocomplete="tel-national" minlength="8" maxlength="8" pattern="[0-9]{8}" title="Enter the 8-digit Oman mobile number only; +968 is already included." class="w-full min-w-0 rounded-r-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-emerald-500 outline-none transition" placeholder="e.g., 99445566">
+                                </div>
                             </div>
                             <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Civil ID Expiry Date <span class="text-rose-400">*</span></label>

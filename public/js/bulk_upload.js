@@ -581,11 +581,20 @@ async function saveBulkRowEdit() {
 
     // Re-evaluate issues
     const issues = [];
+    const normalizedCivilId = String(row.civil_id || '').trim().replace(/[\s-]+/g, '');
+    row.civil_id = normalizedCivilId;
     if (!row.civil_id) issues.push('Missing civil_id');
+    else if (!/^[0-9]{8}$/.test(row.civil_id)) issues.push('Civil ID must contain exactly 8 digits');
     if (!row.employee_name) issues.push('Missing employee_name');
+    else if (!/^[A-Za-z]+(?: +[A-Za-z]+)*$/.test(row.employee_name.trim())) {
+        issues.push('Worker name must contain English letters and spaces only');
+    }
     if (!row.nationality) issues.push('Missing nationality');
     if (!row.dob) issues.push('Missing dob');
     if (!row.mobile_number) issues.push('Missing mobile_number');
+    else if (!/^[0-9]{8}$/.test(row.mobile_number.trim())) {
+        issues.push('Oman mobile number must be exactly 8 digits without +968');
+    }
     if (!row.civil_expiry) issues.push('Missing civil_expiry');
     if (!row.designation_id) issues.push('Please select Trade Designation');
     if (!row.target_site_id) issues.push('Please select Target Site');

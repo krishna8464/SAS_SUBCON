@@ -218,11 +218,11 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Civil ID Number</label>
-                        <input type="text" id="bulkEditCivilId" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none font-mono">
+                        <input type="text" id="bulkEditCivilId" required inputmode="numeric" maxlength="40" pattern="[0-9 -]+" title="Enter an 8-digit Civil ID. Spaces and hyphens are allowed and will be removed." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none font-mono">
                     </div>
                     <div>
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Employee Name</label>
-                        <input type="text" id="bulkEditName" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                        <input type="text" id="bulkEditName" required maxlength="120" pattern="[A-Za-z]+([ ]+[A-Za-z]+)*" title="Use English letters and spaces only. Name capitalization will be standardized when saved." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
                     </div>
                     <div>
                         <label class="block text-xs font-bold uppercase tracking-wider text-cyan-400 mb-1">🛠️ Trade Designation (Official)</label>
@@ -254,7 +254,10 @@
                     </div>
                     <div>
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Mobile Number</label>
-                        <input type="text" id="bulkEditMobile" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                        <div class="flex">
+                            <span class="inline-flex items-center rounded-l-xl border border-r-0 border-slate-700 bg-slate-900 px-3 text-sm font-bold text-slate-300">+968</span>
+                            <input type="tel" id="bulkEditMobile" required inputmode="numeric" autocomplete="tel-national" minlength="8" maxlength="8" pattern="[0-9]{8}" title="Enter the 8-digit Oman mobile number only; +968 is already included." class="w-full min-w-0 rounded-r-xl border border-slate-700 bg-slate-950 px-4 py-2 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                        </div>
                     </div>
                     <div>
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Civil Expiry Date</label>

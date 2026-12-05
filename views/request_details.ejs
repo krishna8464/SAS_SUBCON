@@ -125,11 +125,11 @@
                     <form id="editApplicationForm" onsubmit="saveApplicationEdits(event)" class="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div>
                             <label for="editEmployeeName" class="mb-1.5 block text-xs font-bold text-slate-300">Worker name *</label>
-                            <input id="editEmployeeName" required maxlength="120" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                            <input id="editEmployeeName" required maxlength="120" pattern="[A-Za-z]+([ ]+[A-Za-z]+)*" title="Use English letters and spaces only. Name capitalization will be standardized when saved." class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
                         </div>
                         <div>
                             <label for="editCivilId" class="mb-1.5 block text-xs font-bold text-slate-300">Civil ID *</label>
-                            <input id="editCivilId" required maxlength="40" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                            <input id="editCivilId" required inputmode="numeric" maxlength="40" pattern="[0-9 -]+" title="Enter an 8-digit Civil ID. Spaces and hyphens are allowed and will be removed." class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
                         </div>
                         <div>
                             <label for="editNationality" class="mb-1.5 block text-xs font-bold text-slate-300">Nationality *</label>
@@ -137,7 +137,10 @@
                         </div>
                         <div>
                             <label for="editMobileNumber" class="mb-1.5 block text-xs font-bold text-slate-300">Mobile number *</label>
-                            <input id="editMobileNumber" required maxlength="40" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                            <div class="flex">
+                                <span class="inline-flex items-center rounded-l-xl border border-r-0 border-slate-700 bg-slate-900 px-3 text-sm font-bold text-slate-300">+968</span>
+                                <input id="editMobileNumber" type="tel" required inputmode="numeric" autocomplete="tel-national" minlength="8" maxlength="8" pattern="[0-9]{8}" title="Enter the 8-digit Oman mobile number only; +968 is already included." class="w-full min-w-0 rounded-r-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white">
+                            </div>
                         </div>
                         <div>
                             <label for="editDob" class="mb-1.5 block text-xs font-bold text-slate-300">Date of birth *</label>
@@ -790,7 +793,7 @@
                 document.getElementById('editEmployeeName').value = currentRequestData.employee_name || '';
                 document.getElementById('editCivilId').value = currentRequestData.civil_id || '';
                 document.getElementById('editNationality').value = currentRequestData.nationality || '';
-                document.getElementById('editMobileNumber').value = currentRequestData.mobile_number || '';
+                document.getElementById('editMobileNumber').value = String(currentRequestData.mobile_number || '').replace(/^\+968/, '');
                 document.getElementById('editDob').value = dateForInput(currentRequestData.dob);
                 document.getElementById('editCivilExpiry').value = dateForInput(currentRequestData.civil_expire);
                 document.getElementById('editAccommodation').value = currentRequestData.accommodation_type || '';
