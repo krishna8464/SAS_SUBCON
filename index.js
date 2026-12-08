@@ -15,6 +15,7 @@ const mongoose = require("mongoose");
 require("dotenv").config();
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
+const compression = require("compression");
 const path = require("path");
 const { logger } = require("./middleware/logger");
 const { errorHandler } = require("./middleware/errorhandler");
@@ -26,6 +27,15 @@ const app = express();
 if (process.env.NODE_ENV === "production") {
     app.set("trust proxy", 1);
 }
+app.disable("x-powered-by");
+app.use(compression({
+    level: 6,
+    threshold: 1024,
+    filter: (req, res) => {
+        if (req.headers["x-no-compression"]) return false;
+        return compression.filter(req, res);
+    }
+}));
 const PORT = Number(process.env.PORT) || 9002;
 const server = http.createServer(app);
 const io = initSocketIO(server);
@@ -51,7 +61,11 @@ app.get("/sw.js", (req, res, next) => {
         if (error) next(error);
     });
 });
-app.use(express.static(path.join(__dirname, "public")));
+app.use(express.static(path.join(__dirname, "public"), {
+    maxAge: process.env.NODE_ENV === "production" ? "1h" : 0,
+    etag: true,
+    immutable: false
+}));
 app.get("/favicon.ico", (req, res) => {
     res.setHeader("Content-Type", "image/svg+xml");
     res.sendFile(path.join(__dirname, "public", "images", "sas-subcon-favicon.svg"));

@@ -1,10 +1,23 @@
 (() => {
+    if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.addEventListener("message", event => {
+            if (event.data?.type !== "SESSION_EXPIRED") return;
+            localStorage.removeItem("token");
+            localStorage.removeItem("role");
+            localStorage.removeItem("userId");
+            window.location.replace("/user/login-page");
+        });
+    }
     const canRegisterServiceWorker = "serviceWorker" in navigator
         && (window.isSecureContext || ["localhost", "127.0.0.1"].includes(window.location.hostname));
 
     if (canRegisterServiceWorker) {
         navigator.serviceWorker.register("/sw.js", { scope: "/" })
-            .catch((error) => console.error("SAS_SUBCON service worker registration failed:", error));
+            .then(async registration => {
+                await registration.update().catch(() => {});
+                await navigator.serviceWorker.ready.catch(() => {});
+            })
+            .catch(() => {});
     }
 
     let installPrompt = null;

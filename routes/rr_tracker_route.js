@@ -10,6 +10,7 @@ const RrTrackerRoute = express.Router();
 const permission = action => authorizePagePermission("rr-tracker", action);
 RrTrackerRoute.get("/", authMiddleware, permission("view"), controller.page);
 RrTrackerRoute.get("/items", authMiddleware, permission("view"), controller.list);
+RrTrackerRoute.get("/items/:id", authMiddleware, permission("view"), controller.getItem);
 RrTrackerRoute.get("/users", authMiddleware, permission("view"), controller.users);
 RrTrackerRoute.post("/items", authMiddleware, permission("create"), controller.create);
 RrTrackerRoute.get("/export", authMiddleware, permission("view"), controller.exportExcel);
@@ -24,6 +25,7 @@ RrTrackerRoute.post("/demobilizations/:id/cancel", authMiddleware, permission("e
 RrTrackerRoute.post("/demobilizations/:id/allocate", authMiddleware, permission("edit"), demob.allocate);
 RrTrackerRoute.post("/demobilizations/:id/release", authMiddleware, permission("edit"), demob.release);
 RrTrackerRoute.put("/items/:id", authMiddleware, permission("edit"), controller.update);
+RrTrackerRoute.patch("/items/:id", authMiddleware, permission("edit"), controller.update);
 RrTrackerRoute.post("/items/:id/evidence", authMiddleware, permission("edit"), uploadRrEvidence, validateRrEvidenceMagicBytes, controller.uploadEvidence);
 RrTrackerRoute.get("/items/:id/evidence/:attachmentId", authMiddleware, permission("view"), controller.downloadEvidence);
 RrTrackerRoute.patch("/items/:id/evidence/:attachmentId", authMiddleware, permission("edit"), controller.updateEvidence);

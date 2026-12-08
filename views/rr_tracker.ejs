@@ -7,10 +7,10 @@
     <title>Equipment RR Tracker | SAS_SUBCON</title>
     <link rel="stylesheet" href="/css/theme.css?v=12">
     <link rel="stylesheet" href="/css/company_brand.css">
-    <link rel="stylesheet" href="/css/rr_tracker.css?v=9">
+    <link rel="stylesheet" href="/css/rr_tracker.css?v=15">
     <script src="/js/auth_guard.js?v=10"></script>
-    <script defer src="/js/rr_tracker.js?v=10"></script>
-    <script defer src="/js/rr_tracker_demob.js?v=1"></script>
+    <script defer src="/js/rr_tracker.js?v=15"></script>
+    <script defer src="/js/rr_tracker_demob.js?v=3"></script>
 </head>
 <body data-can-edit="<%= canEdit %>" data-can-import="<%= canImport %>">
 <svg class="icon-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -230,6 +230,16 @@
                 </fieldset>
             </form>
             <div id="saveMessage" role="status" aria-live="polite"></div>
+            <div id="conflictPanel" class="conflict-panel" role="alert" hidden>
+                <div class="section-title"><div><p class="eyebrow">Save conflict</p><h3>Another user changed this RR</h3></div></div>
+                <p class="conflict-copy">Review the changed fields before choosing an action.</p>
+                <ul id="conflictChanges" class="conflict-changes"></ul>
+                <div class="conflict-actions">
+                    <button type="button" id="overwriteConflict" class="button">Overwrite with my changes</button>
+                    <button type="button" id="forceSaveConflict" class="button">Force Save</button>
+                    <button type="button" id="resetConflict" class="button secondary">Reset to server version</button>
+                </div>
+            </div>
             <div class="detail-section"><h3>Activity timeline</h3><p class="muted">Oldest to newest · dates show when updates were recorded</p><ol id="history" class="timeline"></ol></div>
         </section>
         <aside id="emptyDetails" class="panel empty-details"><svg class="icon empty-icon"><use href="#icon-clipboard"></use></svg><h2>Select a request</h2><p>Choose an RR item to see its remarks, vehicles and follow-up history.</p></aside>

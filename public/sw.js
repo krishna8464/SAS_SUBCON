@@ -1,4 +1,4 @@
-const STATIC_CACHE = "sas-subcon-static-v22";
+const STATIC_CACHE = "sas-subcon-static-v25";
 const APP_CACHE_PREFIX = "sas-subcon-";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
@@ -51,17 +51,40 @@ self.addEventListener("fetch", (event) => {
 
     if (request.mode === "navigate") {
         event.respondWith(
-            fetch(request, { cache: "no-store" }).catch(async () => {
-                const offlinePage = await caches.match(OFFLINE_URL);
-                return offlinePage || Response.error();
-            })
+            fetch(request, { cache: "no-store" })
+                .then(response => {
+                    if (response.status === 401) {
+                        return Response.redirect("/user/login-page", 302);
+                    }
+                    return response;
+                })
+                .catch(async () => {
+                    const offlinePage = await caches.match(OFFLINE_URL);
+                    return offlinePage || Response.error();
+                })
         );
         return;
     }
 
     if (!/^\/(?:css|js|images|icons)\//.test(url.pathname)) {
         // API, form, and document/PDF requests remain network-only.
-        event.respondWith(fetch(request, { cache: "no-store" }));
+        event.respondWith(
+            fetch(request, { cache: "no-store" }).then(async response => {
+                if (response.status === 401) {
+                    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+                    clients.forEach(client => client.postMessage({ type: "SESSION_EXPIRED", status: response.status }));
+                } else if (response.status === 403) {
+                    try {
+                        const data = await response.clone().json();
+                        if (/session|log in|login|valid|inactive|expired/i.test(data.message || "")) {
+                            const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+                            clients.forEach(client => client.postMessage({ type: "SESSION_EXPIRED", status: response.status }));
+                        }
+                    } catch (_) {}
+                }
+                return response;
+            })
+        );
         return;
     }
 

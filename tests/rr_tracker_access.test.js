@@ -53,6 +53,11 @@ test("backup restore requires both import and edit permissions", async () => {
     expect(invalid.body.message).toMatch(/not valid JSON/);
 });
 
+test("view-only users cannot PATCH tracker items", async () => {
+    grant(["view"]);
+    expect((await request(app).patch("/rr-tracker/items/507f1f77bcf86cd799439011")).status).toBe(403);
+});
+
 test("users without a tracker grant cannot read or export", async () => {
     grant([]);
     expect((await request(app).get("/rr-tracker/items")).status).toBe(403);

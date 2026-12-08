@@ -20,3 +20,29 @@ test("explains an old server response instead of showing an undefined-property e
     await new Promise(resolve => setImmediate(resolve));
     expect(nodes.get("message").textContent).toContain("Restart the application and refresh");
 });
+
+test("RR requests redirect on 401 and never treat it as an old-server response", async () => {
+    const script = fs.readFileSync(path.join(__dirname, "..", "public", "js", "rr_tracker.js"), "utf8");
+    expect(script).toContain("response.status === 401");
+    expect(script).toContain('window.location.replace("/user/login-page")');
+    expect(script).toContain("sessionFailure");
+});
+
+test("RR save UI includes 409 latest-item recovery and overwrite/reset actions", () => {
+    const script = fs.readFileSync(path.join(__dirname, "..", "public", "js", "rr_tracker.js"), "utf8");
+    expect(script).toContain("error.statusCode === 409");
+    expect(script).toContain("fetchLatestItem");
+    expect(script).toContain("showConflict");
+    expect(script).toContain("If-Match");
+    expect(script).toContain("overwriteConflict");
+    expect(script).toContain("resetConflict");
+});
+
+test("RR save UI includes automatic force retry and warning after a repeated conflict", () => {
+    const script = fs.readFileSync(path.join(__dirname, "..", "public", "js", "rr_tracker.js"), "utf8");
+    expect(script).toContain("forceSaveOnce");
+    expect(script).toContain('method: "PATCH"');
+    expect(script).toContain("Force Save");
+    expect(script).toContain("console.warn");
+    expect(script).toContain("retryError");
+});

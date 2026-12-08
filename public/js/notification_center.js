@@ -85,6 +85,13 @@
                 headers: { Authorization: `Bearer ${token}` }
             });
             const data = await response.json();
+            if (response.status === 401 || (response.status === 403 && /session|log in|login|valid|inactive|expired/i.test(data.message || ''))) {
+                localStorage.removeItem('token');
+                localStorage.removeItem('role');
+                localStorage.removeItem('userId');
+                window.location.replace('/user/login-page');
+                return;
+            }
             if (!response.ok) throw new Error(data.message || 'Notifications are unavailable.');
             renderNotifications(data.notifications || [], data.unreadCount || 0);
         } catch (error) {
@@ -103,6 +110,11 @@
                 headers: { Authorization: `Bearer ${token}` }
             });
             const data = await response.json();
+            if (response.status === 401 || (response.status === 403 && /session|log in|login|valid|inactive|expired/i.test(data.message || ''))) {
+                localStorage.removeItem('token');
+                window.location.replace('/user/login-page');
+                return;
+            }
             if (!response.ok) throw new Error(data.message || 'Unable to mark the notification as read.');
             await loadNotifications();
         } catch (error) {
@@ -120,6 +132,11 @@
                 headers: { Authorization: `Bearer ${token}` }
             });
             const data = await response.json();
+            if (response.status === 401 || (response.status === 403 && /session|log in|login|valid|inactive|expired/i.test(data.message || ''))) {
+                localStorage.removeItem('token');
+                window.location.replace('/user/login-page');
+                return;
+            }
             if (!response.ok) throw new Error(data.message || 'Unable to mark notifications as read.');
             await loadNotifications();
         } catch (error) {

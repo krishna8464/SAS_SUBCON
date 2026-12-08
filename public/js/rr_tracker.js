@@ -1,4 +1,13 @@
 (function () {
+    window.addEventListener("unhandledrejection", event => {
+        if (event.reason && (
+            event.reason.statusCode === 409 ||
+            event.reason.status === 409 ||
+            /409|Conflict/i.test(String(event.reason.message || event.reason))
+        )) {
+            event.preventDefault();
+        }
+    });
     const token = localStorage.getItem("token");
     const canEdit = document.body.dataset.canEdit === "true";
     const $ = id => document.getElementById(id);
@@ -13,13 +22,27 @@
     let requestNumber = 0;
     let dirty = false;
     let saving = false;
+    let conflictState = null;
 
     async function request(url, options = {}) {
         const response = await fetch(url, { credentials: "same-origin", ...options, headers: { ...headers, ...(options.headers || {}) } });
         if (!response.ok) {
             const result = await response.json().catch(() => ({ message: "Request failed." }));
+            const sessionFailure = response.status === 401 ||
+                (response.status === 403 && /session|log in|login|valid|inactive|expired/i.test(result.message || ""));
+            if (sessionFailure) {
+                localStorage.removeItem("token");
+                localStorage.removeItem("role");
+                localStorage.removeItem("userId");
+                window.location.replace("/user/login-page");
+                throw new Error("Your session has expired. Please sign in again.");
+            }
             const error = new Error(result.message || "Request failed.");
             error.issues = result.issues || [];
+            error.status = response.status;
+            error.statusCode = response.status;
+            error.etag = response.headers.get("ETag") || result.etag || "";
+            error.result = result;
             throw error;
         }
         return response;
@@ -204,7 +227,15 @@
                         });
                         entry.caption = caption.value;
                         renderEvidence(selected.tracking.evidence || []);
-                    } catch (error) { $("saveMessage").textContent = error.message; }
+                    } catch (error) {
+                        if (error.statusCode === 409) {
+                            const latest = await fetchLatestItem().catch(() => null);
+                            if (latest) await showConflict(captureTracking($("trackingForm")), latest, error.etag);
+                            else $("saveMessage").textContent = error.message;
+                        } else {
+                            $("saveMessage").textContent = error.message;
+                        }
+                    }
                 });
                 const remove = element("button", "button secondary compact", "Delete"); remove.type = "button";
                 remove.addEventListener("click", async () => {
@@ -213,7 +244,15 @@
                         await request(`/rr-tracker/items/${encodeURIComponent(selected._id)}/evidence/${encodeURIComponent(entry._id)}`, { method: "DELETE" });
                         selected.tracking.evidence = (selected.tracking.evidence || []).filter(value => String(value._id) !== String(entry._id));
                         renderEvidence(selected.tracking.evidence);
-                    } catch (error) { $("saveMessage").textContent = error.message; }
+                    } catch (error) {
+                        if (error.statusCode === 409) {
+                            const latest = await fetchLatestItem().catch(() => null);
+                            if (latest) await showConflict(captureTracking($("trackingForm")), latest, error.etag);
+                            else $("saveMessage").textContent = error.message;
+                        } else {
+                            $("saveMessage").textContent = error.message;
+                        }
+                    }
                 });
                 actions.append(caption, saveCaption, remove); item.appendChild(actions);
             }
@@ -305,9 +344,194 @@
         if (selected.tracking.reopened) text += "\nThis RR is reopened for follow-up.";
         $("quantityProgress").textContent = text;
     }
+    function captureTracking(form) {
+        const tracking = { important: form.elements.important.checked, working: false };
+        fields.forEach(name => {
+            if (name !== "important" && form.elements[name]) tracking[name] = form.elements[name].value;
+        });
+        tracking.baselineCompleted = form.elements.baselineCompleted.value === "" ? null : Number(form.elements.baselineCompleted.value);
+        tracking.vehicles = [...$("vehicles").querySelectorAll(".vehicle")].map(node => {
+            const vehicle = {};
+            vehicleFields.forEach(name => { vehicle[name] = node.querySelector(`[name="${name}"]`).value; });
+            vehicle.completed = node.querySelector('[name="completed"]').checked;
+            vehicle.includedInBaseline = node.querySelector('[name="includedInBaseline"]').checked;
+            return vehicle;
+        });
+        return tracking;
+    }
+    function trackingLabel(name) {
+        const labels = {
+            workflowStatus: "Workflow status", statusReason: "Status reason", nextReviewDate: "Next review date",
+            rrApproval: "RR approval", prStatus: "PR status", prNumber: "PR number",
+            sourcing: "Source", poStatus: "PO status", poNumber: "PO number",
+            blocker: "Current blocker", actionBy: "Action by", nextAction: "Next action",
+            followUpDate: "Follow-up date", baselineCompleted: "Previously completed units",
+            important: "Important", vehicles: "Vehicles"
+        };
+        return labels[name] || name;
+    }
+    function comparableValue(value) {
+        return JSON.stringify(value == null ? "" : value);
+    }
+    async function fetchLatestItem() {
+        if (!selected) return null;
+        const response = await request(`/rr-tracker/items/${encodeURIComponent(selected._id)}`);
+        const data = await response.json();
+        return data.item ? data.item : data;
+    }
+    function highlightConflictFields(localTracking, serverTracking) {
+        document.querySelectorAll(".conflict-field").forEach(node => node.classList.remove("conflict-field"));
+        const changes = [];
+        for (const name of fields) {
+            if (name === "working") continue;
+            const localValue = localTracking[name];
+            const serverValue = serverTracking[name];
+            if (comparableValue(localValue) !== comparableValue(serverValue)) {
+                changes.push({ name, localValue, serverValue });
+                const control = $("trackingForm").elements[name];
+                if (control) control.closest("label")?.classList.add("conflict-field");
+            }
+        }
+        if (comparableValue(localTracking.baselineCompleted) !== comparableValue(serverTracking.baselineCompleted)) {
+            changes.push({ name: "baselineCompleted", localValue: localTracking.baselineCompleted, serverValue: serverTracking.baselineCompleted });
+            $("trackingForm").elements.baselineCompleted.closest("label")?.classList.add("conflict-field");
+        }
+        if (comparableValue(localTracking.important) !== comparableValue(serverTracking.important)) {
+            changes.push({ name: "important", localValue: localTracking.important, serverValue: serverTracking.important });
+            $("trackingForm").elements.important.closest("label")?.classList.add("conflict-field");
+        }
+        if (comparableValue(localTracking.vehicles) !== comparableValue(serverTracking.vehicles)) {
+            changes.push({ name: "vehicles", localValue: localTracking.vehicles, serverValue: serverTracking.vehicles });
+            $("vehicles").classList.add("conflict-field");
+        }
+        const list = $("conflictChanges");
+        list.replaceChildren();
+        for (const change of changes) {
+            const displayLocal = change.localValue == null ? "not set" : typeof change.localValue === "object" ? "local vehicle changes" : String(change.localValue);
+            const displayServer = change.serverValue == null ? "not set" : typeof change.serverValue === "object" ? "server vehicle changes" : String(change.serverValue);
+            list.appendChild(element("li", "", `${trackingLabel(change.name)}: local "${displayLocal}" · server "${displayServer}"`));
+        }
+        if (!changes.length) list.appendChild(element("li", "", "The item changed elsewhere, but no editable field can be compared directly."));
+        return changes;
+    }
+    async function showConflict(localTracking, serverItem, etag) {
+        selected = serverItem;
+        conflictState = { localTracking, serverItem, etag: etag || `"rr-${serverItem.__v}"` };
+        highlightConflictFields(localTracking, serverItem.tracking || {});
+        $("conflictPanel").hidden = false;
+        $("saveMessage").textContent = "Conflict: the server version changed. Choose what to keep.";
+        $("conflictPanel").scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    async function forceSaveOnce(tracking, note, conflictError) {
+        const latest = conflictError?.result?.item ||
+            await fetchLatestItem().catch(() => null);
+        if (!latest) throw conflictError;
+        const latestEtag = conflictError?.result?.etag ||
+            conflictError?.etag ||
+            `"rr-${latest.__v}"`;
+        const latestVersion = Number.isInteger(latest.__v) ? latest.__v : selected?.__v;
+        if (!Number.isInteger(latestVersion)) throw conflictError;
+        try {
+            return await (await request(`/rr-tracker/items/${encodeURIComponent(latest._id || selected._id)}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json", "If-Match": latestEtag },
+                body: JSON.stringify({ tracking, note: note || "", version: latestVersion })
+            })).json();
+        } catch (retryError) {
+            console.warn("RR force-save retry failed after 409 conflict.", {
+                itemId: latest._id || selected._id,
+                latestVersion,
+                latestEtag,
+                error: retryError.message
+            });
+            throw retryError;
+        }
+    }
+    if ($("resetConflict")) $("resetConflict").addEventListener("click", () => {
+        if (!conflictState) return;
+        document.querySelectorAll(".conflict-field").forEach(node => node.classList.remove("conflict-field"));
+        showDetails(conflictState.serverItem);
+        conflictState = null;
+        $("conflictPanel").hidden = true;
+        dirty = false;
+        $("saveMessage").textContent = "Reset to the latest server version.";
+    });
+    if ($("forceSaveConflict")) $("forceSaveConflict").addEventListener("click", async () => {
+        if (!conflictState || saving) return;
+        saving = true;
+        $("forceSaveConflict").disabled = true;
+        $("overwriteConflict").disabled = true;
+        $("resetConflict").disabled = true;
+        $("saveMessage").textContent = "Force-saving your changes...";
+        try {
+            const result = await forceSaveOnce(
+                conflictState.localTracking,
+                $("trackingForm").elements.note.value,
+                { result: { item: conflictState.serverItem, etag: conflictState.etag } }
+            );
+            document.querySelectorAll(".conflict-field").forEach(node => node.classList.remove("conflict-field"));
+            showDetails(result.item);
+            conflictState = null;
+            $("conflictPanel").hidden = true;
+            dirty = false;
+            $("saveMessage").textContent = "Changes force-saved.";
+            await load();
+        } catch (retryError) {
+            console.warn("RR Force Save failed on the second attempt.", retryError.message);
+            $("saveMessage").textContent = `Force Save could not complete: ${retryError.message}`;
+        } finally {
+            saving = false;
+            $("forceSaveConflict").disabled = false;
+            $("overwriteConflict").disabled = false;
+            $("resetConflict").disabled = false;
+        }
+    });
+    if ($("overwriteConflict")) $("overwriteConflict").addEventListener("click", async () => {
+        if (!conflictState || saving) return;
+        saving = true;
+        $("overwriteConflict").disabled = true;
+        $("resetConflict").disabled = true;
+        $("saveMessage").textContent = "Overwriting with the latest server version...";
+        try {
+            const latestVersion = conflictState.serverItem.__v;
+            const result = await (await request(`/rr-tracker/items/${encodeURIComponent(conflictState.serverItem._id)}`, {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json",
+                    "If-Match": conflictState.etag
+                },
+                body: JSON.stringify({
+                    tracking: conflictState.localTracking,
+                    note: $("trackingForm").elements.note.value,
+                    version: latestVersion
+                })
+            })).json();
+            document.querySelectorAll(".conflict-field").forEach(node => node.classList.remove("conflict-field"));
+            showDetails(result.item);
+            conflictState = null;
+            $("conflictPanel").hidden = true;
+            dirty = false;
+            $("saveMessage").textContent = "Conflict resolved. Tracking overwritten.";
+            await load();
+        } catch (error) {
+            if (error.statusCode === 409) {
+                const latestResponse = await request(`/rr-tracker/items/${encodeURIComponent(selected._id)}`).then(response => response.json()).catch(() => null);
+                if (latestResponse && latestResponse.item) await showConflict(conflictState.localTracking, latestResponse.item, latestResponse.etag);
+                else $("saveMessage").textContent = error.message;
+            } else {
+                $("saveMessage").textContent = error.message;
+            }
+        } finally {
+            saving = false;
+            $("overwriteConflict").disabled = false;
+            $("resetConflict").disabled = false;
+        }
+    });
     function closeDetails() {
         $("details").hidden = true; $("emptyDetails").hidden = false; selected = null;
         dirty = false;
+        conflictState = null;
+        if ($("conflictPanel")) $("conflictPanel").hidden = true;
         $("items").querySelectorAll(".item-card").forEach(card => card.classList.remove("selected"));
     }
     $("closeDetails").addEventListener("click", () => { if (mayDiscard()) closeDetails(); });
@@ -328,7 +552,7 @@
             try {
                 $("saveMessage").textContent = "Changing workflow...";
                 const result = await (await request(`/rr-tracker/items/${encodeURIComponent(selected._id)}/workflow`, {
-                    method: "POST", headers: { "Content-Type": "application/json" },
+                    method: "POST", headers: { "Content-Type": "application/json", "If-Match": `"rr-${selected.__v}"` },
                     body: JSON.stringify({
                         status,
                         reason,
@@ -343,7 +567,15 @@
                 showDetails(result.item);
                 $("saveMessage").textContent = result.message;
                 await load();
-            } catch (error) { $("saveMessage").textContent = error.message; }
+            } catch (error) {
+                if (error.statusCode === 409) {
+                    const latest = await fetchLatestItem().catch(() => null);
+                    if (latest) await showConflict(captureTracking($("trackingForm")), latest, error.etag);
+                    else $("saveMessage").textContent = error.message;
+                } else {
+                    $("saveMessage").textContent = error.message;
+                }
+            }
         });
     });
     async function uploadEvidence(file) {
@@ -446,27 +678,44 @@
     $("nextPage").addEventListener("click", () => { if (page < pages) { page++; load(); } });
     $("trackingForm").addEventListener("submit", async event => {
         event.preventDefault(); if (!canEdit || !selected || saving) return;
-        const form = event.currentTarget, tracking = { important: form.elements.important.checked, working: false };
-        fields.forEach(name => { tracking[name] = form.elements[name].value; });
-        tracking.baselineCompleted = form.elements.baselineCompleted.value === "" ? null : Number(form.elements.baselineCompleted.value);
-        tracking.vehicles = [...$("vehicles").querySelectorAll(".vehicle")].map(node => {
-            const vehicle = {}; vehicleFields.forEach(name => { vehicle[name] = node.querySelector(`[name="${name}"]`).value; });
-            vehicle.completed = node.querySelector('[name="completed"]').checked;
-            vehicle.includedInBaseline = node.querySelector('[name="includedInBaseline"]').checked;
-            return vehicle;
-        });
+        const form = event.currentTarget;
+        const tracking = captureTracking(form);
+        const submittedVersion = selected.__v;
+        const submittedEtag = `"rr-${submittedVersion}"`;
         saving = true;
         form.querySelector("fieldset").disabled = true;
         $("saveMessage").textContent = "Saving...";
         try {
             const result = await (await request(`/rr-tracker/items/${encodeURIComponent(selected._id)}`, {
-                method: "PUT", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ tracking, note: form.elements.note.value, version: selected.__v })
+                method: "PUT", headers: { "Content-Type": "application/json", "If-Match": submittedEtag },
+                body: JSON.stringify({ tracking, note: form.elements.note.value, version: submittedVersion })
             })).json();
             const nextTab = result.item.progress.isCompleted ? "completed" : "pending";
             if (tab !== "all" && tab !== nextTab) { tab = nextTab; page = 1; updateTabs(); }
             showDetails(result.item); $("saveMessage").textContent = result.message; await load();
-        } catch (error) { $("saveMessage").textContent = error.message; }
+        } catch (error) {
+            if (error.statusCode === 409) {
+                try {
+                    const result = await forceSaveOnce(tracking, form.elements.note.value, error);
+                    showDetails(result.item);
+                    dirty = false;
+                    conflictState = null;
+                    $("conflictPanel").hidden = true;
+                    $("saveMessage").textContent = "Conflict resolved. Your changes were force-saved.";
+                    await load();
+                } catch (retryError) {
+                    console.warn("RR save retry failed after a 409 conflict.", {
+                        itemId: selected._id,
+                        error: retryError.message
+                    });
+                    const latest = retryError?.result?.item || await fetchLatestItem().catch(() => null);
+                    if (latest) await showConflict(tracking, latest, retryError?.etag || retryError?.result?.etag || error.etag);
+                    else $("saveMessage").textContent = `Save conflict: ${retryError.message}`;
+                }
+            } else {
+                $("saveMessage").textContent = error.message;
+            }
+        }
         finally { saving = false; form.querySelector("fieldset").disabled = false; }
     });
     const stateAction = $("stateAction");
@@ -479,12 +728,20 @@
         $("saveMessage").textContent = "Saving...";
         try {
             const result = await (await request(`/rr-tracker/items/${encodeURIComponent(selected._id)}/state`, {
-                method: "POST", headers: { "Content-Type": "application/json" },
+                method: "POST", headers: { "Content-Type": "application/json", "If-Match": `"rr-${selected.__v}"` },
                 body: JSON.stringify({ action, version: selected.__v })
             })).json();
             tab = action === "reopen" ? "pending" : "completed"; page = 1; updateTabs();
             showDetails(result.item); $("saveMessage").textContent = result.message; await load();
-        } catch (error) { $("saveMessage").textContent = error.message; }
+        } catch (error) {
+            if (error.statusCode === 409) {
+                const latest = await fetchLatestItem().catch(() => null);
+                if (latest) await showConflict(captureTracking($("trackingForm")), latest, error.etag);
+                else $("saveMessage").textContent = error.message;
+            } else {
+                $("saveMessage").textContent = error.message;
+            }
+        }
         finally { saving = false; fieldset.disabled = false; stateAction.disabled = false; }
     });
     const importForm = $("importForm");

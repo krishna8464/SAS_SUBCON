@@ -154,6 +154,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,su
 .workflow-hold,.workflow-awaiting-approval,.workflow-awaiting-pr,.workflow-awaiting-po,.workflow-awaiting-documents{background:#fdece6;color:#9a4a32}
 .workflow-completed,.workflow-closed{background:#e4f6f2;color:#17766e}
 .workflow-cancelled{background:#f1f2f4;color:#657587}
+.conflict-panel{margin:16px 20px;padding:14px;border:1px solid #e7aa62;border-radius:8px;background:#fff8ed}
+.conflict-copy{margin:6px 0;color:#76572f;font-size:12px}
+.conflict-changes{margin:8px 0 12px;padding-left:18px;color:#6d4e24;font-size:12px}
+.conflict-changes li{margin:4px 0}
+.conflict-actions{display:flex;gap:8px;flex-wrap:wrap}
+.conflict-field{outline:2px solid #d89a42;outline-offset:3px;border-radius:6px}
 .evidence-caption{margin:6px 0 0;font-size:12px;color:#52667c}
 .evidence-actions{display:grid;grid-template-columns:1fr auto auto;gap:6px;margin-top:8px}
 .evidence-actions input{min-height:32px}

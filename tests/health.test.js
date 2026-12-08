@@ -22,4 +22,13 @@ describe("API Health Endpoint Test Suite", () => {
         expect(res.statusCode).toBe(302);
         expect(res.headers.location).toBe("/user/login-page");
     });
+
+    it("should expose compressed static assets when gzip is accepted", async () => {
+        const res = await request(app)
+            .get("/js/rr_tracker.js?v=10")
+            .set("Accept-Encoding", "gzip");
+        expect(res.statusCode).toBe(200);
+        expect(res.headers["content-type"]).toMatch(/javascript/);
+        expect(res.headers["vary"]).toMatch(/Accept-Encoding/i);
+    });
 });

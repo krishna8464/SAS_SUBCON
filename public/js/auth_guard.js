@@ -158,6 +158,12 @@
         headers: { 'Authorization': `Bearer ${token}` },
         credentials: 'same-origin'
       });
+      if (response.status === 401) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('role');
+        window.location.replace('/user/login-page');
+        return;
+      }
       if (!response.ok) return;
       const data = await response.json();
       const pages = Array.isArray(data.pages) ? data.pages : [];

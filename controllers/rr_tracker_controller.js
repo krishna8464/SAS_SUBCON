@@ -30,9 +30,66 @@ async function syncImportedWorkflowStatuses() {
         { updatePipeline: true }
     );
 }
+async function pruneMissingEvidence() {
+    try {
+        const bucket = getGfsBucket();
+        const records = await RrTrackerItem.find({ "tracking.evidence.0": { $exists: true } }).select("_id tracking.evidence").lean();
+        for (const record of records) {
+            const missingIds = [];
+            for (const evidence of record.tracking.evidence || []) {
+                try {
+                    if (!await bucket.find({ _id: evidence.gridfsId }).hasNext()) missingIds.push(evidence._id);
+                } catch (_) {
+                    missingIds.push(evidence._id);
+                }
+            }
+            if (missingIds.length) {
+                await RrTrackerItem.updateOne(
+                    { _id: record._id },
+                    { $pull: { "tracking.evidence": { _id: { $in: missingIds } } } }
+                );
+            }
+        }
+    } catch (_) {
+        // Evidence pruning is best-effort; RR records remain available.
+    }
+}
 async function findItems(query) {
     const items = await RrTrackerItem.find(filterFromQuery(query)).sort({ "source.requestedDate": -1, _id: -1 }).lean();
     return items.map(withProgress);
+}
+
+function itemEtag(item) {
+    const version = Number.isInteger(item.__v) ? item.__v : 0;
+    return `"rr-${version}"`;
+}
+
+function setItemEtag(res, item) {
+    res.setHeader("ETag", itemEtag(item));
+}
+
+function ifMatchMatches(req, item) {
+    const ifMatch = req.headers && req.headers["if-match"];
+    if (!ifMatch) return true;
+    return ifMatch.split(",").some(value => {
+        const token = value.trim();
+        return token === "*" || token === itemEtag(item) || token === `W/${itemEtag(item)}`;
+    });
+}
+
+async function sendConflict(res, req, item, message) {
+    if (!item) return res.status(409).json({ message });
+    setItemEtag(res, item);
+    const raw = item.toObject ? item.toObject() : item;
+    let conflictItem = raw;
+    if (raw.source && raw.tracking) {
+        try { conflictItem = withProgress(raw); } catch (_) { conflictItem = raw; }
+    }
+    return res.status(409).json({
+        message,
+        item: conflictItem,
+        etag: itemEtag(item)
+    });
 }
 
 function handleError(res, error, context) {
@@ -44,6 +101,7 @@ function handleError(res, error, context) {
 exports.page = async (req, res) => {
     try {
         await syncImportedWorkflowStatuses();
+        await pruneMissingEvidence();
         return res.render("rr_tracker", {
             user: req.user,
             canImport: (req.user.pagePermissions["rr-tracker"] || []).includes("create"),
@@ -54,9 +112,27 @@ exports.page = async (req, res) => {
     }
 };
 
+exports.getItem = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: "Invalid RR item ID." });
+    try {
+        await pruneMissingEvidence();
+        const item = await RrTrackerItem.findById(req.params.id).lean();
+        if (!item) return res.status(404).json({ message: "RR item not found." });
+        setItemEtag(res, item);
+        const ifNoneMatch = req.headers && req.headers["if-none-match"];
+        if (ifNoneMatch && ifNoneMatch.split(",").some(value => value.trim() === itemEtag(item))) {
+            return res.status(304).end();
+        }
+        return res.json({ item: withProgress(item), etag: itemEtag(item) });
+    } catch (error) {
+        return handleError(res, error, "load RR item");
+    }
+};
+
 exports.list = async (req, res) => {
     try {
         await syncImportedWorkflowStatuses();
+        await pruneMissingEvidence();
         const filter = filterFromQuery(req.query, req.query.tab || "all", req.user);
         const pageValue = req.query.page === undefined ? "1" : req.query.page;
         if (typeof pageValue !== "string" || !/^[1-9]\d{0,6}$/.test(pageValue)) {
@@ -340,6 +416,7 @@ exports.update = async (req, res) => {
     try {
         const initial = await RrTrackerItem.findById(req.params.id);
         if (!initial) throw problem(404, "RR item not found.");
+        if (!ifMatchMatches(req, initial)) return sendConflict(res, req, initial, "This item changed before the save could be applied.");
         if (initial.__v !== req.body.version) throw problem(409, "This item was changed by another user. Reload before saving.");
         const hasLinkedVehicles = initial.tracking.vehicles.some(vehicle => vehicle.demobPlanId);
         const save = async session => {
@@ -424,8 +501,13 @@ exports.update = async (req, res) => {
         return withProgress(item.toObject());
         };
         const saved = hasLinkedVehicles ? await transaction(save) : await save(null);
+        setItemEtag(res, saved);
         return res.json({ message: "Tracking saved.", item: saved });
     } catch (error) {
+        if (error.statusCode === 409) {
+            const latest = await RrTrackerItem.findById(req.params.id);
+            if (latest) return sendConflict(res, req, latest, error.message);
+        }
         if (error.statusCode || error.code === 11000 || error.code === 20 || error.name === "VersionError") return errorResponse(res, error, "save tracking");
         return handleError(res, error, "save tracking");
     }
@@ -480,6 +562,8 @@ exports.downloadEvidence = async (req, res) => {
         if (!item) return res.status(404).json({ message: "RR item not found." });
         const attachment = (item.tracking.evidence || []).find(entry => String(entry._id) === req.params.attachmentId);
         if (!attachment) return res.status(404).json({ message: "Evidence not found." });
+        const file = await getGfsBucket().find({ _id: attachment.gridfsId }).hasNext();
+        if (!file) return res.status(404).json({ message: "Evidence file is no longer available." });
         res.setHeader("Content-Type", attachment.mimeType);
         res.setHeader("Content-Disposition", `inline; filename="${String(attachment.name).replace(/["\\]/g, "_")}"`);
         res.setHeader("Cache-Control", "private, max-age=300");
@@ -518,7 +602,11 @@ exports.deleteEvidence = async (req, res) => {
         const index = (item.tracking.evidence || []).findIndex(entry => String(entry._id) === req.params.attachmentId);
         if (index < 0) return res.status(404).json({ message: "Evidence not found." });
         const attachment = item.tracking.evidence[index];
-        await new Promise((resolve, reject) => getGfsBucket().delete(attachment.gridfsId, error => error ? (error.code === "ENOENT" ? resolve() : reject(error)) : resolve()));
+        try {
+            await getGfsBucket().delete(attachment.gridfsId);
+        } catch (error) {
+            if (error.code !== "ENOENT" && !/FileNotFound|not found/i.test(error.message || "")) throw error;
+        }
         item.tracking.evidence.splice(index, 1);
         item.history.push({ by: req.user.name || req.user.role, kind: "Follow-up", note: `Evidence deleted: ${attachment.name}` });
         await item.save();
@@ -543,7 +631,8 @@ exports.changeWorkflow = async (req, res) => {
     try {
         const item = await RrTrackerItem.findById(req.params.id);
         if (!item) return res.status(404).json({ message: "RR item not found." });
-        if (item.__v !== version) return res.status(409).json({ message: "This RR changed elsewhere. Reload and try again." });
+        if (!ifMatchMatches(req, item)) return sendConflict(res, req, item, "This item changed before the workflow status could be saved.");
+        if (item.__v !== version) return sendConflict(res, req, item, "This RR changed elsewhere. Reload and try again.");
         const previous = item.tracking.workflowStatus || "Open";
         let ownerName = "";
         if (ownerId) {
@@ -577,9 +666,14 @@ exports.changeWorkflow = async (req, res) => {
             note: `Workflow status: ${previous} -> ${status}${reason.trim() ? `; reason: ${reason.trim()}` : ""}${ownerName ? `; owner: ${ownerName}` : "; owner: unassigned"}${nextReviewDate ? `; next review: ${nextReviewDate}` : ""}`
         });
         await item.save();
-        return res.json({ message: `Workflow changed to ${status}.`, item: withProgress(item.toObject()) });
+        const updated = withProgress(item.toObject());
+        setItemEtag(res, item);
+        return res.json({ message: `Workflow changed to ${status}.`, item: updated, etag: itemEtag(item) });
     } catch (error) {
-        if (error.name === "VersionError") return res.status(409).json({ message: "This RR changed elsewhere. Reload and try again." });
+        if (error.name === "VersionError") {
+            const latest = await RrTrackerItem.findById(req.params.id);
+            if (latest) return sendConflict(res, req, latest, "This RR changed elsewhere. Reload and try again.");
+        }
         return handleError(res, error, "change workflow status");
     }
 };
@@ -593,7 +687,7 @@ exports.changeState = async (req, res) => {
     try {
         const item = await RrTrackerItem.findById(req.params.id);
         if (!item) return res.status(404).json({ message: "RR item not found." });
-        if (item.__v !== version) return res.status(409).json({ message: "This item was changed by another user. Reload before saving." });
+        if (!ifMatchMatches(req, item) || item.__v !== version) return sendConflict(res, req, item, "This item was changed by another user. Reload before saving.");
         const current = progress(item.source, item.tracking);
         if ((action === "reopen" && !current.isCompleted) || (action === "complete" && (!current.fullyCompleted || !item.tracking.reopened))) {
             return res.status(400).json({ message: "This RR cannot be moved to that tab with its current quantities." });
@@ -601,9 +695,13 @@ exports.changeState = async (req, res) => {
         item.tracking.reopened = action === "reopen";
         item.history.push({ by: req.user.name || req.user.role, kind: "Follow-up", note: action === "reopen" ? "RR reopened for follow-up." : "RR marked complete again." });
         await item.save();
-        return res.json({ message: action === "reopen" ? "RR reopened." : "RR marked complete.", item: withProgress(item.toObject()) });
+        setItemEtag(res, item);
+        return res.json({ message: action === "reopen" ? "RR reopened." : "RR marked complete.", item: withProgress(item.toObject()), etag: itemEtag(item) });
     } catch (error) {
-        if (error.name === "VersionError") return res.status(409).json({ message: "This item was changed by another user. Reload before saving." });
+        if (error.name === "VersionError") {
+            const latest = await RrTrackerItem.findById(req.params.id);
+            if (latest) return sendConflict(res, req, latest, "This item was changed by another user. Reload before saving.");
+        }
         return handleError(res, error, "change RR state");
     }
 };
