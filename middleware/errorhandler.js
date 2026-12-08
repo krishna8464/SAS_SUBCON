@@ -2,7 +2,8 @@ const multer = require("multer");
 
 function isExcelUpload(req) {
     return req.path === "/bulk-parse-excel"
-        || (req.originalUrl || "").split("?")[0].endsWith("/bulk-parse-excel");
+        || (req.originalUrl || "").split("?")[0].endsWith("/bulk-parse-excel")
+        || (req.originalUrl || "").split("?")[0] === "/rr-tracker/import";
 }
 
 function uploadErrorDetails(error, req) {
@@ -18,11 +19,14 @@ function uploadErrorDetails(error, req) {
     if (!(error instanceof multer.MulterError) && !isMultipart) return null;
 
     const excelUpload = isExcelUpload(req);
+    const rrBackup = (req.originalUrl || "").split("?")[0] === "/rr-tracker/restore";
     if (error instanceof multer.MulterError) {
         if (error.code === "LIMIT_FILE_SIZE") {
             return {
                 status: 413,
-                message: excelUpload
+                message: rrBackup
+                    ? "The RR backup is larger than 50 MB. Use your MongoDB backup to restore this data."
+                    : excelUpload
                     ? "The spreadsheet is larger than 10 MB. Please choose a smaller .xlsx file and try again."
                     : "This PDF is larger than 5 MB. Please choose a smaller file and try again.",
                 expected: true
@@ -57,7 +61,9 @@ function uploadErrorDetails(error, req) {
     if (/invalid file type/i.test(error.message || "")) {
         return {
             status: 400,
-            message: excelUpload
+            message: rrBackup
+                ? "Please choose an RR tracker backup (.json)."
+                : excelUpload
                 ? "Please choose an Excel workbook (.xlsx)."
                 : "Please choose a PDF file for each document.",
             expected: true

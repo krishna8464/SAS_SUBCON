@@ -50,6 +50,25 @@ const uploadBulkExcel = multer({
     limits: { fileSize: 10 * 1024 * 1024 }
 }).single("excel_file");
 
+const uploadRrBackup = multer({
+    storage: multer.memoryStorage(),
+    fileFilter: (req, file, cb) => {
+        const isJson = file.originalname.toLowerCase().endsWith(".json");
+        cb(isJson ? null : new Error("Invalid file type! Only .json RR tracker backups are allowed."), isJson);
+    },
+    limits: { fileSize: 50 * 1024 * 1024, files: 1 }
+}).single("backup_file");
+
+const uploadRrEvidence = multer({
+    storage: multer.memoryStorage(),
+    fileFilter: (req, file, cb) => {
+        const isImage = /^image\/(jpeg|png|webp|gif)$/i.test(file.mimetype);
+        const isVoice = /^audio\/(webm|ogg|mpeg|mp4|wav)$/i.test(file.mimetype);
+        cb(isImage || isVoice ? null : new Error("Invalid evidence type. Upload an image or voice recording."), isImage || isVoice);
+    },
+    limits: { fileSize: 10 * 1024 * 1024, files: 1 }
+}).single("evidence");
+
 const uploadBulkWorkerFiles = multer({
     storage: diskStorage,
     fileFilter: (req, file, cb) => {
@@ -129,10 +148,33 @@ const validateExcelMagicBytes = (req, res, next) => {
     next();
 };
 
+const validateRrEvidenceMagicBytes = (req, res, next) => {
+    if (!req.file || !req.file.buffer) return next();
+    const header = req.file.buffer.subarray(0, 12);
+    const imageValid =
+        (header.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A]))) ||
+        (header.subarray(0, 3).equals(Buffer.from([0xFF,0xD8,0xFF]))) ||
+        (header.subarray(0, 6).toString("ascii") === "GIF87a") ||
+        (header.subarray(0, 6).toString("ascii") === "GIF89a") ||
+        (header.subarray(0, 4).toString("ascii") === "RIFF" && header.subarray(8,12).toString("ascii") === "WEBP");
+    const textHeader = header.toString("ascii");
+    const audioValid =
+        textHeader.startsWith("RIFF") || textHeader.startsWith("OggS") || textHeader.startsWith("ID3") ||
+        header.subarray(0, 4).toString("ascii") === "fLaC" ||
+        header.subarray(0, 4).toString("hex") === "1a45dfa3" ||
+        header.subarray(4, 8).toString("ascii") === "ftyp" ||
+        header.subarray(0, 4).toString("ascii") === "\0\0\0";
+    if (!imageValid && !audioValid) return res.status(400).json({ message: "This file does not appear to be a valid image or voice recording." });
+    next();
+};
+
 module.exports = { 
     uploadMobilizationFiles, 
     uploadBulkExcel, 
+    uploadRrBackup,
+    uploadRrEvidence,
     uploadBulkWorkerFiles,
     validatePdfMagicBytes,
     validateExcelMagicBytes
+    , validateRrEvidenceMagicBytes
 };

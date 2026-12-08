@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <%- include("partials/pwa_head") %>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Equipment RR Tracker | SAS_SUBCON</title>
+    <link rel="stylesheet" href="/css/theme.css?v=12">
+    <link rel="stylesheet" href="/css/company_brand.css">
+    <link rel="stylesheet" href="/css/rr_tracker.css?v=9">
+    <script src="/js/auth_guard.js?v=10"></script>
+    <script defer src="/js/rr_tracker.js?v=10"></script>
+    <script defer src="/js/rr_tracker_demob.js?v=1"></script>
+</head>
+<body data-can-edit="<%= canEdit %>" data-can-import="<%= canImport %>">
+<svg class="icon-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="icon-truck" viewBox="0 0 24 24"><path d="M3 5h11v11H3zM14 9h4l3 3v4h-7zM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></symbol>
+    <symbol id="icon-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="icon-clipboard" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM8 12h8M8 16h6"/></symbol>
+    <symbol id="icon-upload" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/></symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 4v12m-4-4 4 4 4-4M4 16v4h16v-4"/></symbol>
+</svg>
+<dialog id="createRrDialog" class="rr-dialog" aria-labelledby="createRrTitle">
+    <form id="createRrForm" method="dialog">
+        <div class="section-title"><div><p class="eyebrow">Manual request</p><h2 id="createRrTitle">Create RR</h2></div><button type="button" id="closeCreateRr" class="button secondary compact">Close</button></div>
+        <div class="form-grid">
+            <label>RR number<input name="rr" maxlength="100" required></label>
+            <label>Site<input name="site" maxlength="200" required></label>
+            <label>Project<input name="project" maxlength="200" required></label>
+            <label>Contract<input name="contract" maxlength="200"></label>
+            <label>Equipment / item<input name="item" maxlength="300" required></label>
+            <label>Purpose<input name="purpose" maxlength="300" required></label>
+            <label>Requester<input name="requester" maxlength="200"></label>
+            <label>Priority<select name="priority"><option value="">Unknown</option><option>P1</option><option>P2</option><option>P3</option></select></label>
+            <label>Requested quantity<input name="requestedQty" type="number" min="0" step="1" value="1" required></label>
+            <label>Allocated quantity<input name="allocatedQty" type="number" min="0" step="1"></label>
+            <label>Pending quantity<input name="pendingQty" type="number" min="0" step="1"></label>
+            <label>Requested date<input name="requestedDate" type="date"></label>
+            <label>Required date<input name="requiredDate" type="date"></label>
+            <label>Initial workflow status<select name="workflowStatus"><option>Open</option><option>In progress</option><option>Hold</option><option>Awaiting approval</option><option>Awaiting PR</option><option>Awaiting PO</option><option>Awaiting documents</option><option>Under mobilization</option><option>Completed</option><option>Closed</option><option>Cancelled</option></select></label>
+            <label>Status reason / closure reason<textarea name="statusReason" maxlength="1000"></textarea></label>
+            <label>Next review date<input name="nextReviewDate" type="date"></label>
+            <label>Remarks<textarea name="remarks" maxlength="1000"></textarea></label>
+        </div>
+        <p id="createRrMessage" role="status"></p>
+        <button type="submit" class="button">Create RR</button>
+    </form>
+</dialog>
+<header class="tracker-header">
+    <div class="header-inner">
+        <a href="/user/dashboard-view" class="sas-nav-logo-badge" title="SAS_SUBCON dashboard"><img src="/images/sas-subcon-logo.svg" alt="SAS_SUBCON" class="sas-nav-logo-img"></a>
+        <div class="header-brand"><strong>SAS_SUBCON</strong><span>Operations workspace</span></div>
+        <span class="header-role">P&amp;E coordination</span>
+        <a class="header-back" href="/user/dashboard-view">Dashboard</a>
+    </div>
+</header>
+<main class="tracker">
+    <div class="page-heading">
+        <div><p class="eyebrow">Operations / Equipment</p><h1>Equipment RR Tracker</h1><p>One clear view of open equipment requests, vehicle progress and follow-ups.</p></div>
+        <div class="heading-actions">
+            <% if (canImport) { %><button id="openCreateRr" type="button" class="button">+ Create RR</button><% } %>
+            <% if (canImport) { %><a class="button secondary" href="#upload"><svg class="icon"><use href="#icon-upload"></use></svg> Daily Excel update</a><% } %>
+            <button id="export" type="button" class="button teal"><svg class="icon"><use href="#icon-download"></use></svg> Download filtered Excel</button>
+        </div>
+    </div>
+    <div class="notice"><svg class="icon"><use href="#icon-clipboard"></use></svg><span><strong>Tracking only.</strong> Verify RR, document and inspection approvals through the established process before moving equipment.</span></div>
+    <% if (canImport) { %>
+    <details id="upload" class="panel upload-panel">
+        <summary>Daily Excel update <span>Merge the latest MPR-RR STATUS sheet</span></summary>
+        <p>Only RR rows are imported. Manual follow-ups and vehicles are preserved. Missing rows are not deleted; review any skipped rows below.</p>
+        <form id="importForm" class="inline"><input name="excel_file" type="file" accept=".xlsx" required aria-label="Select RR workbook"><button type="submit" class="button">Upload Excel</button></form>
+        <div id="importResult" role="status" aria-live="polite"></div>
+    </details>
+    <% } %>
+    <details class="panel upload-panel">
+        <summary>Full tracker backup <span>Download a restorable copy of all RR tracker records</span></summary>
+        <p>Backup contains all tracker items, demobilization plans, vehicles and activity, including records outside the current filters. Pause tracker edits while downloading and store the file securely. This does not back up other application data.</p>
+        <button id="backupDownload" type="button" class="button secondary"><svg class="icon"><use href="#icon-download"></use></svg> Download full backup</button>
+        <% if (canImport && canEdit) { %>
+        <form id="restoreForm" class="inline restore-form">
+            <label>Restore tracker backup<input name="backup_file" type="file" accept=".json,application/json" required></label>
+            <button type="submit" class="button">Restore missing items</button>
+        </form>
+        <p>Existing items are never overwritten. Maximum backup size: 50 MB.</p>
+        <% } %>
+        <div id="backupMessage" role="status" aria-live="polite"></div>
+    </details>
+    <details class="panel upload-panel" id="demobilizations">
+        <summary>Demobilization planning <span>Find a pending RR and reserve an available vehicle</span></summary>
+        <p>Suggestions use equipment keywords, not confirmed compatibility. Check specifications, approvals and availability before allocation. Recording a plan does not mobilize or complete the vehicle.</p>
+        <% if (canImport || canEdit) { %>
+        <form id="demobForm">
+            <div class="form-grid">
+                <label>Vehicle / asset ID<input name="identifier" maxlength="100" required></label>
+                <label>Equipment description<input name="description" maxlength="300" required placeholder="e.g. Tipper 18 CBM"></label>
+                <label>Demobilizing from site<input name="fromSite" maxlength="200" required></label>
+                <label>Planned demobilization date<input name="demobDate" type="date" required></label>
+                <label>Notes<input name="notes" maxlength="1000"></label>
+            </div>
+            <button type="submit" class="button" id="demobSave"><%= canImport ? "Add plan" : "Save plan" %></button>
+            <button type="button" class="button secondary" id="demobCancelEdit" hidden>Cancel editing</button>
+        </form>
+        <% } %>
+        <form id="demobFilters" class="filters">
+            <label>Search plans<input name="search" type="search" maxlength="100" placeholder="Vehicle ID, equipment or site"></label>
+            <label>Status<select name="status"><option value="">All plans</option><option>Available</option><option>Allocated</option><option>Transferred</option><option>Cancelled</option></select></label>
+            <button type="submit" class="button secondary">Search</button>
+        </form>
+        <p id="demobMessage" role="status" aria-live="polite"></p>
+        <div id="demobList" class="demob-list"></div>
+        <div class="pagination"><span id="demobPageInfo"></span><div><button id="demobPrevious" type="button" class="button secondary">Previous</button><button id="demobNext" type="button" class="button secondary">Next</button></div></div>
+        <div id="demobMatches" hidden>
+            <h3 id="demobMatchTitle"></h3>
+            <p>Possible matches only. Verify equipment specifications and quantity before reserving.</p>
+            <form id="demobMatchFilter" class="inline"><label>Search all pending RRs<input name="search" type="search" maxlength="100" placeholder="Site, RR or equipment"></label><button class="button secondary" type="submit">Search RRs</button></form>
+            <p id="demobMatchMessage" role="status" aria-live="polite"></p>
+            <div id="demobMatchList" class="demob-list"></div>
+            <div class="pagination"><span id="demobMatchPageInfo"></span><div><button id="demobMatchPrevious" type="button" class="button secondary">Previous</button><button id="demobMatchNext" type="button" class="button secondary">Next</button></div></div>
+        </div>
+    </details>
+    <section class="summary" aria-label="Filtered RR summary" aria-live="polite">
+        <article class="metric"><div><span>RR items</span><strong id="totalCount">-</strong><small>Matching current tab and filters</small></div><svg class="icon metric-icon blue"><use href="#icon-truck"></use></svg></article>
+        <article class="metric"><div><span>Open RR</span><strong id="openCount">-</strong><small>Workflow status is Open</small></div><svg class="icon metric-icon blue"><use href="#icon-clock"></use></svg></article>
+        <article class="metric"><div><span>Closed RR</span><strong id="closedCount">-</strong><small>Closed or cancelled workflow</small></div><svg class="icon metric-icon teal-icon"><use href="#icon-check"></use></svg></article>
+        <article class="metric"><div><span>Important</span><strong id="importantCount">-</strong><small>Items marked for attention</small></div><svg class="icon metric-icon amber"><use href="#icon-star"></use></svg></article>
+        <article class="metric"><div><span>Follow-ups due</span><strong id="dueCount">-</strong><small>Due today or earlier</small></div><svg class="icon metric-icon red"><use href="#icon-clock"></use></svg></article>
+        <article class="metric"><div><span>Awafiya pending</span><strong id="inspectionCount">-</strong><small>Items with pending inspection</small></div><svg class="icon metric-icon teal-icon"><use href="#icon-clipboard"></use></svg></article>
+    </section>
+    <section class="panel filters-panel" aria-label="Filter requests">
+        <form id="filters" class="filters">
+            <label class="search-label">Search<input name="search" type="search" placeholder="Site + equipment, RR or vehicle number"></label>
+            <label>Site<input name="site" placeholder="e.g. MUK"></label>
+            <label>Excel status<select name="status"><option value="">All statuses</option><option>OPEN</option><option>CLOSE</option><option>SHORT CLOSE</option><option>HOLD</option></select></label>
+            <label>Workflow<select name="workflowStatus"><option value="">All workflow</option><option>Open</option><option>In progress</option><option>Hold</option><option>Awaiting approval</option><option>Awaiting PR</option><option>Awaiting PO</option><option>Awaiting documents</option><option>Under mobilization</option><option>Completed</option><option>Closed</option><option>Cancelled</option></select></label>
+            <label>Follow-up<select name="followUp"><option value="">All follow-ups</option><option value="overdue">Overdue</option></select></label>
+            <label class="check"><input name="important" type="checkbox"> Important only</label>
+            <button type="submit" class="button">Apply filters</button>
+        </form>
+        <div id="message" role="status" aria-live="polite"></div>
+    </section>
+    <div class="workspace">
+        <section class="panel queue" aria-label="RR equipment queue">
+            <div class="section-title queue-heading"><div><h2>Equipment requests</h2><p id="queueDescription">Newest requested date first</p></div></div>
+            <div class="tracker-tabs" aria-label="Request status">
+                <button type="button" id="allTab" class="tracker-tab active" aria-pressed="true">All <span id="allTabCount">-</span></button>
+                <button type="button" id="openTab" class="tracker-tab" aria-pressed="false">Open <span id="openTabCount">-</span></button>
+                <button type="button" id="closedTab" class="tracker-tab" aria-pressed="false">Closed <span id="closedTabCount">-</span></button>
+                <button type="button" id="holdTab" class="tracker-tab" aria-pressed="false">Hold <span id="holdTabCount">-</span></button>
+                <button type="button" id="awaitingTab" class="tracker-tab" aria-pressed="false">Awaiting <span id="awaitingTabCount">-</span></button>
+                <button type="button" id="pendingTab" class="tracker-tab" aria-pressed="false">Pending <span id="pendingTabCount">-</span></button>
+                <button type="button" id="completedTab" class="tracker-tab" aria-pressed="false">Completed <span id="completedTabCount">-</span></button>
+            </div>
+            <div id="items" class="item-list"></div>
+            <div class="pagination"><span id="pageInfo" aria-live="polite"></span><div><button id="previousPage" type="button" class="button secondary">Previous</button><button id="nextPage" type="button" class="button secondary">Next</button></div></div>
+        </section>
+        <section id="details" class="panel details" hidden aria-label="Selected RR details">
+            <div class="section-title detail-heading"><div><p class="eyebrow">Selected request</p><h2 id="detailTitle"></h2></div><div class="detail-actions"><% if (canEdit) { %><button type="button" id="stateAction" class="button secondary compact" hidden></button><% } %><button type="button" id="closeDetails" class="button secondary compact">Close</button></div></div>
+            <div id="statusStrip" class="status-strip"></div>
+            <div id="quantityProgress" class="quantity-progress" aria-live="polite"></div>
+            <div id="sourceDetails" class="source-details"></div>
+            <div class="detail-section"><h3>Remarks &amp; allocation</h3><div id="remarks" class="remarks"></div></div>
+            <form id="trackingForm">
+                <fieldset <%= canEdit ? "" : "disabled" %>>
+                    <legend>Follow-up &amp; procurement</legend>
+                    <div class="form-grid">
+                        <label class="check"><input name="important" type="checkbox"> Mark important</label>
+                        <label>Workflow status
+                            <select name="workflowStatus">
+                                <option>Open</option>
+                                <option>In progress</option>
+                                <option>Hold</option>
+                                <option>Awaiting approval</option>
+                                <option>Awaiting PR</option>
+                                <option>Awaiting PO</option>
+                                <option>Awaiting documents</option>
+                                <option>Under mobilization</option>
+                                <option>Completed</option>
+                                <option>Closed</option>
+                                <option>Cancelled</option>
+                            </select>
+                        </label>
+                        <label>Status reason<textarea name="statusReason" maxlength="1000" placeholder="Required for Hold, Closed or Cancelled"></textarea></label>
+                        <label>Next review date<input name="nextReviewDate" type="date"></label>
+                        <label>Recorded RR approval<select name="rrApproval"><option value="">Use Excel status</option><option>Unknown</option><option>Pending</option><option>Approved</option><option>Rejected</option></select></label>
+                        <label>PR status<select name="prStatus"><option>Unknown</option><option>Not created</option><option>Created</option><option>Sent to procurement</option></select></label>
+                        <label>PR number<input name="prNumber" maxlength="100"></label>
+                        <label>Source<select name="sourcing"><option>Unknown</option><option>Procurement</option><option>Internal transfer</option><option>SAS owned</option><option>Mixed</option></select></label>
+                        <label>PO status<select name="poStatus"><option>Unknown</option><option>Not applicable</option><option>Pending request</option><option>Requested</option><option>Created</option></select></label>
+                        <label>PO number<input name="poNumber" maxlength="100"></label>
+                        <label>Current blocker<input name="blocker" maxlength="1000"></label>
+                        <label>Action by<input name="actionBy" maxlength="200"></label>
+                        <label>Next action<input name="nextAction" maxlength="1000"></label>
+                        <label>Follow-up date<input name="followUpDate" type="date"></label>
+                        <label>Previously completed units<input name="baselineCompleted" type="number" min="0" step="1" placeholder="Enter 0 if none"></label>
+                    </div>
+                    <p class="form-help">Confirm the number completed before using this tracker. Enter 0 if none. This is separate from Excel allocation and is not changed by imports.</p>
+                    <div class="workflow-buttons" id="workflowButtons" aria-label="Quick workflow status">
+                        <button type="button" data-status="Open">Open</button>
+                        <button type="button" data-status="In progress">In progress</button>
+                        <button type="button" data-status="Hold">Hold</button>
+                        <button type="button" data-status="Awaiting approval">Awaiting approval</button>
+                        <button type="button" data-status="Awaiting PR">Awaiting PR</button>
+                        <button type="button" data-status="Awaiting PO">Awaiting PO</button>
+                        <button type="button" data-status="Awaiting documents">Awaiting documents</button>
+                        <button type="button" data-status="Under mobilization">Under mobilization</button>
+                        <button type="button" data-status="Completed">Completed</button>
+                        <button type="button" data-status="Closed">Closed</button>
+                        <button type="button" data-status="Cancelled">Cancelled</button>
+                    </div>
+                    <div class="section-title vehicle-heading"><div><h3>Vehicle mobilization</h3><p>Track each unit separately.</p></div><button type="button" id="addVehicle" class="button secondary compact">+ Add vehicle</button></div>
+                    <div id="vehicles"></div>
+                    <div class="evidence-section">
+                        <div class="section-title"><div><h3>Photos &amp; voice notes</h3><p>Paste, drag and drop, or record directly.</p></div></div>
+                        <div id="evidenceDrop" class="evidence-drop" tabindex="0">
+                            <strong>Drop images here</strong>
+                            <span>or paste from clipboard</span>
+                            <input id="evidenceFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,audio/*">
+                        </div>
+                        <div class="voice-actions">
+                            <button type="button" id="startVoice" class="button secondary compact">Start voice note</button>
+                            <button type="button" id="stopVoice" class="button compact" hidden>Stop &amp; attach</button>
+                            <span id="voiceStatus" role="status"></span>
+                        </div>
+                        <div id="evidenceList" class="evidence-list"></div>
+                    </div>
+                    <label>Update note<input name="note" maxlength="1000" placeholder="Add a follow-up or email reference"></label>
+                    <% if (canEdit) { %><button type="submit" class="button save-button">Save tracking</button><% } %>
+                </fieldset>
+            </form>
+            <div id="saveMessage" role="status" aria-live="polite"></div>
+            <div class="detail-section"><h3>Activity timeline</h3><p class="muted">Oldest to newest · dates show when updates were recorded</p><ol id="history" class="timeline"></ol></div>
+        </section>
+        <aside id="emptyDetails" class="panel empty-details"><svg class="icon empty-icon"><use href="#icon-clipboard"></use></svg><h2>Select a request</h2><p>Choose an RR item to see its remarks, vehicles and follow-up history.</p></aside>
+    </div>
+    <footer>Seeh Al Sarya Engineering LLC <span>Tracking only · ERP approvals unchanged</span></footer>
+</main>
+<template id="vehicleTemplate">
+    <div class="vehicle">
+        <div class="section-title"><h4>Vehicle / asset</h4><button type="button" class="remove-vehicle button secondary compact">Remove</button></div>
+        <div class="form-grid">
+            <label>Vehicle / asset number<input name="identifier" required maxlength="100"></label>
+            <label>Supplier or source site<input name="source" maxlength="200"></label>
+            <label>Operator<select name="operator"><option>Unknown</option><option>With operator</option><option>Without operator</option><option>Arranged separately</option></select></label>
+            <label>Vehicle documents<select name="vehicleDocs"><option>Unknown</option><option>Pending</option><option>Received</option><option>Shared</option><option>Approved</option><option>Rejected</option></select></label>
+            <label>Operator documents<select name="operatorDocs"><option>Unknown</option><option>Pending</option><option>Received</option><option>Shared</option><option>Approved</option><option>Rejected</option><option>Not applicable</option></select></label>
+            <label>Awafiya inspection<select name="inspection"><option>Unknown</option><option>Pending</option><option>Passed</option><option>Failed</option><option>Reinspection pending</option></select></label>
+            <label>Current location<input name="location" maxlength="200"></label>
+            <label>Actual site arrival<input name="arrivalDate" type="date"></label>
+            <label>Notes<input name="notes" maxlength="1000"></label>
+            <label class="check"><input name="completed" type="checkbox"> Unit completed at site</label>
+            <label class="check baseline-check"><input name="includedInBaseline" type="checkbox"> Already included in previously completed units</label>
+        </div>
+        <p class="form-help">Mark completed only after site collection or site confirmation. Tick “already included” only for a unit counted in the previously completed quantity above.</p>
+    </div>
+</template>
+</body>
+</html>

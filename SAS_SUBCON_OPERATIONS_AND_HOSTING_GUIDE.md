@@ -24,6 +24,9 @@ The following sections supersede older descriptions in this guide. The applicati
 | `/designation` | `routes/designation_route.js` | Trade/designation master data |
 | `/mobilization` | `routes/mobilization_route.js` | Mobilization submission, resubmission, review context, documents |
 | `/admin-review` | `routes/admin_review_route.js` | Medic/HSE reviews, HO clearance, allocation, blacklist |
+| `/rr-tracker` | `routes/rr_tracker_route.js` | Equipment RR import, approval and vehicle tracking, demobilization planning, filtered Excel export, and tracker backup/restore |
+
+The RR tracker JSON backup contains RR records and demobilization plans only, not the rest of MongoDB or GridFS. It has a 50 MB limit; restore requires both tracker create and edit access and skips existing records. Linked allocations and restores require a transaction-capable MongoDB replica set or sharded cluster and permission to create the unique reservation index. Use the full database backup procedure for application-wide recovery. See the equipment tracker section in `README.md` for quantity reconciliation and restore limitations.
 
 ### Environment variables
 

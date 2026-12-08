@@ -6,6 +6,7 @@ const { Supplierroute } = require("./routes/suppliers_route");
 const { Designationroute } = require("./routes/designation_route");
 const { Mobilizationroute } = require("./routes/mobilization_route");
 const { AdminReviewRoute } = require("./routes/admin_review_route");
+const { RrTrackerRoute } = require("./routes/rr_tracker_route");
 const { startDocumentRetentionService } = require("./utils/document_purger");
 const { startSlaEscalationService } = require("./utils/sla_service");
 const { activateLegacyProfilesWithJoiningDates } = require("./utils/legacy_profile_activation");
@@ -117,6 +118,7 @@ app.use("/supplier", Supplierroute);
 app.use("/designation", Designationroute);
 app.use("/mobilization", Mobilizationroute);
 app.use("/admin-review", AdminReviewRoute);
+app.use("/rr-tracker", RrTrackerRoute);
 
 // Handle invalid routes
 app.use(logger, (req, res) => {

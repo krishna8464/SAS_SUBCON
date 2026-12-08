@@ -68,6 +68,13 @@ const PAGE_CATALOG = Object.freeze([
         }
     },
     {
+        key: "rr-tracker",
+        label: "Equipment RR Tracker",
+        path: "/rr-tracker",
+        actions: ["view", "create", "edit"],
+        defaults: { DEVELOPER: ["view", "create", "edit"] }
+    },
+    {
         key: "medical-review",
         label: "Medical Review",
         path: "/admin-review/medic-deck",

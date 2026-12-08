@@ -1,0 +1,34 @@
+const express = require("express");
+const { authMiddleware } = require("../middleware/auth");
+const { authorizePagePermission } = require("../middleware/role_access");
+const { uploadBulkExcel, uploadRrBackup, uploadRrEvidence, validateExcelMagicBytes, validateRrEvidenceMagicBytes } = require("../middleware/upload");
+const { uploadRateLimiter } = require("../middleware/rate_limiter");
+const controller = require("../controllers/rr_tracker_controller");
+const demob = require("../controllers/rr_tracker_demob_controller");
+
+const RrTrackerRoute = express.Router();
+const permission = action => authorizePagePermission("rr-tracker", action);
+RrTrackerRoute.get("/", authMiddleware, permission("view"), controller.page);
+RrTrackerRoute.get("/items", authMiddleware, permission("view"), controller.list);
+RrTrackerRoute.get("/users", authMiddleware, permission("view"), controller.users);
+RrTrackerRoute.post("/items", authMiddleware, permission("create"), controller.create);
+RrTrackerRoute.get("/export", authMiddleware, permission("view"), controller.exportExcel);
+RrTrackerRoute.get("/backup", authMiddleware, permission("view"), controller.backup);
+RrTrackerRoute.post("/import", authMiddleware, permission("create"), uploadRateLimiter, uploadBulkExcel, validateExcelMagicBytes, controller.importExcel);
+RrTrackerRoute.post("/restore", authMiddleware, permission("create"), permission("edit"), uploadRateLimiter, uploadRrBackup, controller.restore);
+RrTrackerRoute.get("/demobilizations", authMiddleware, permission("view"), demob.list);
+RrTrackerRoute.get("/demobilizations/:id/matches", authMiddleware, permission("view"), demob.matches);
+RrTrackerRoute.post("/demobilizations", authMiddleware, permission("create"), demob.create);
+RrTrackerRoute.put("/demobilizations/:id", authMiddleware, permission("edit"), demob.update);
+RrTrackerRoute.post("/demobilizations/:id/cancel", authMiddleware, permission("edit"), demob.cancel);
+RrTrackerRoute.post("/demobilizations/:id/allocate", authMiddleware, permission("edit"), demob.allocate);
+RrTrackerRoute.post("/demobilizations/:id/release", authMiddleware, permission("edit"), demob.release);
+RrTrackerRoute.put("/items/:id", authMiddleware, permission("edit"), controller.update);
+RrTrackerRoute.post("/items/:id/evidence", authMiddleware, permission("edit"), uploadRrEvidence, validateRrEvidenceMagicBytes, controller.uploadEvidence);
+RrTrackerRoute.get("/items/:id/evidence/:attachmentId", authMiddleware, permission("view"), controller.downloadEvidence);
+RrTrackerRoute.patch("/items/:id/evidence/:attachmentId", authMiddleware, permission("edit"), controller.updateEvidence);
+RrTrackerRoute.delete("/items/:id/evidence/:attachmentId", authMiddleware, permission("edit"), controller.deleteEvidence);
+RrTrackerRoute.post("/items/:id/state", authMiddleware, permission("edit"), controller.changeState);
+RrTrackerRoute.post("/items/:id/workflow", authMiddleware, permission("edit"), controller.changeWorkflow);
+
+module.exports = { RrTrackerRoute };
